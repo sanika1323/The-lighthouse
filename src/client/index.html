@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0" />
+<title>The Lighthouse Protocol</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:#0a0b10;overflow:hidden;
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;color:#eef2f6}
+  #app{position:fixed;inset:0} canvas{display:block}
+  #title{position:fixed;inset:0;z-index:40}
+  #crosshair{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;
+    background:rgba(255,240,210,.8);box-shadow:0 0 5px rgba(0,0,0,.8);display:none;z-index:5}
+  #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);display:none;z-index:6;
+    background:rgba(8,10,14,.82);border:1px solid #6a5a3a;color:#f0e2c2;padding:9px 16px;border-radius:8px;font-size:15px;white-space:nowrap}
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(4,6,9,.7);backdrop-filter:blur(2px)}
+  #start{display:none} #transition{display:none;background:#04060a}
+  .panel{max-width:620px;width:88%;text-align:center;background:rgba(18,14,9,.82);border:1px solid #3a2f1e;border-radius:16px;padding:32px 36px;
+    box-shadow:0 24px 70px rgba(0,0,0,.55)}
+  .kick{color:#e6c15a;font-family:'Cinzel',Georgia,serif;font-size:13px;letter-spacing:4px;margin-bottom:8px}
+  h1{font-family:'Cinzel',Georgia,serif;font-size:34px;letter-spacing:1.5px;margin:0 0 10px;color:#f4ead0}
+  p{font-family:'EB Garamond',Georgia,serif;line-height:1.7;color:#ddd5c2;font-size:17.5px} .hint{color:#9a8c72;font-size:14.5px;margin-top:16px}
+  .cta{margin-top:16px;color:#e6c15a;letter-spacing:2px}
+</style></head><body>
+  <div id="app"></div>
+  <div id="title"></div>
+  <div id="crosshair"></div>
+  <div id="prompt"></div>
+  <div id="start" class="overlay"><div class="panel">
+    <div class="kick">THE LIGHTHOUSE PROTOCOL</div><h1>Return to the pier</h1>
+    <p>Walk to the lighthouse and find the hidden elevator down.</p>
+    <p class="cta">▶ CLICK TO RESUME (sound on)</p></div></div>
+  <div id="transition" class="overlay"><div class="panel" style="background:rgba(6,8,12,.92)">
+    <div class="kick">HIDDEN ELEVATOR · DESCENDING</div><h1>Into the complex</h1>
+    <p>The floor drops. Salt air gives way to cold concrete and red emergency light.</p>
+    <p style="color:#e6c15a;font-family:Georgia,serif;font-style:italic;margin-top:12px">RECORD 1 — THE NAMES</p></div></div>
+  <script type="module" src="./game/surface.ts"></script>
+  <script type="module" src="./game/title.ts"></script>
+</body></html>

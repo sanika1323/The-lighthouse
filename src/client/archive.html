@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0" />
+<title>The Archive — Record 1</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:#0a0806;overflow:hidden;
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;color:#e7edf4}
+  #app{position:fixed;inset:0} canvas{display:block}
+  #crosshair{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;
+    background:rgba(255,240,210,.8);box-shadow:0 0 5px rgba(0,0,0,.8);display:none;z-index:5}
+  #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);display:none;z-index:6;
+    background:rgba(10,8,6,.82);border:1px solid #6a5a3a;color:#f0e2c2;padding:9px 16px;border-radius:8px;font-size:15px;white-space:nowrap}
+  #banner{position:fixed;left:50%;top:22%;transform:translateX(-50%);display:none;z-index:7;text-align:center;white-space:pre-line;
+    background:rgba(30,8,8,.88);border:1px solid #7a2a2a;color:#ffb4b4;padding:14px 22px;border-radius:10px;font-size:17px}
+  .overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(6,5,4,.86);backdrop-filter:blur(2px)}
+  .panel{max-width:640px;width:88%;background:#161009;border:1px solid #3a2f1e;border-radius:16px;padding:32px 38px;
+    box-shadow:0 24px 70px rgba(0,0,0,.55)}
+  .kick{color:#e6c15a;font-family:'Cinzel',Georgia,serif;font-size:13px;letter-spacing:4px;margin-bottom:8px}
+  h1{font-family:'Cinzel',Georgia,serif;font-size:36px;letter-spacing:1.5px;margin:0 0 8px;color:#f0e6cf}
+  h2{font-family:'Cinzel',Georgia,serif;font-size:25px;letter-spacing:1px;margin:0 0 12px;color:#e6c15a}
+  h2::after{content:'';display:block;width:64px;height:2px;margin-top:9px;background:linear-gradient(90deg,#e6c15a,transparent)}
+  p,li{font-family:'EB Garamond',Georgia,serif;line-height:1.72;color:#d8d0bd;font-size:17.5px} .clues{list-style:none;padding:0;margin:14px 0}
+  .clues li{padding:8px 13px;margin:7px 0;background:#1e160c;border-left:3px solid #e6c15a;border-radius:4px;font-size:16.5px}
+  .code-in{display:flex;gap:10px;align-items:center;margin-top:14px}
+  #answer{flex:1;font-size:22px;letter-spacing:8px;text-align:center;padding:10px;border-radius:8px;border:1px solid #6a5a3a;background:#0d0a06;color:#ffeecb;font-family:ui-monospace,monospace}
+  button{cursor:pointer;border:1px solid #4a6;background:#12241a;color:#dfe;padding:11px 18px;border-radius:8px;font-size:15px} button:hover{background:#1c3a28}
+  .ghostbtn{border-color:#5a4a30;background:#1a140c;color:#c9bfa8} #feedback{color:#ff8a8a;min-height:20px;margin-top:10px;font-size:13px}
+  #start{display:flex} .hint{color:#9a8c72;font-size:13px;margin-top:16px}
+  .names{list-style:none;padding:0;margin:12px 0} .names li{padding:7px 0;border-bottom:1px dashed #3a2f1e;color:#f0e8d8}
+  .quote{font-family:'EB Garamond',Georgia,serif;font-style:italic;color:#e6c15a;margin-top:14px;font-size:19.5px} .codebig{font-family:ui-monospace,monospace;font-size:24px;letter-spacing:10px;color:#4dff9b}
+  /* --- animated findings screen (Record secured) --- */
+  @keyframes winpop{0%{transform:scale(.65);opacity:0}60%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+  @keyframes fadeup{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  @keyframes stampin{0%{transform:scale(2.8) rotate(14deg);opacity:0}60%{transform:scale(.92) rotate(-7deg);opacity:1}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+  @keyframes sheen{0%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+  @keyframes pipglow{0%,100%{box-shadow:0 0 4px #4dff9b}50%{box-shadow:0 0 16px #4dff9b}}
+  @keyframes namein{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+  #win .panel{position:relative;overflow:hidden;animation:winpop .6s cubic-bezier(.2,.9,.3,1.25) both}
+  #win .panel::after{content:'';position:absolute;top:0;bottom:0;width:55%;pointer-events:none;
+    background:linear-gradient(105deg,transparent 20%,rgba(120,255,190,.10) 50%,transparent 80%);animation:sheen 1.9s ease-out .5s both}
+  #win .panel>*{animation:fadeup .55s ease both}
+  #win .panel>*:nth-child(2){animation-delay:.20s} #win .panel>*:nth-child(3){animation-delay:.34s}
+  #win .panel>*:nth-child(4){animation-delay:.48s} #win .panel>*:nth-child(5){animation-delay:.62s}
+  #win .panel>*:nth-child(6){animation-delay:.76s} #win .panel>*:nth-child(7){animation-delay:.90s}
+  #win .names li{opacity:0;animation:namein .5s ease both}
+  #win .names li:nth-child(1){animation-delay:.7s} #win .names li:nth-child(2){animation-delay:.9s}
+  #win .names li:nth-child(3){animation-delay:1.1s} #win .names li:nth-child(4){animation-delay:1.3s}
+  #win .names li:nth-child(5){animation-delay:1.5s}
+  .stamp{position:absolute;top:16px;right:18px;z-index:2;border:3px solid #4dff9b;color:#4dff9b;border-radius:9px;
+    padding:7px 12px;font-weight:800;letter-spacing:2px;font-size:13px;background:rgba(6,24,16,.65);
+    animation:stampin .55s cubic-bezier(.2,1.1,.3,1.15) .85s both}
+  .pips{display:flex;gap:9px;margin:4px 0 10px}
+  .pip{width:11px;height:11px;border-radius:50%;border:1px solid #4a6;background:#161009}
+  .pip.new{background:#4dff9b;border-color:#4dff9b;animation:pipglow 1.1s ease-in-out infinite}
+</style></head><body>
+  <div id="app"></div><div id="crosshair"></div><div id="prompt"></div><div id="banner"></div>
+  <div id="start" class="overlay"><div class="panel" style="text-align:center">
+    <div class="kick">RECORD 1 — THE NAMES</div><h1>The Archive</h1>
+    <p>An abandoned research complex. Four evidence cupboards are sealed somewhere in the maze —
+      every scanner burns the same red. Find them all; only one still answers.</p>
+    <p class="hint">Arrow keys / WASD move · mouse look · E scan · Esc release</p>
+    <p style="margin-top:16px;color:#e6c15a;letter-spacing:2px">▶ CLICK TO ENTER (sound on)</p></div></div>
+  <div id="puzzle" class="overlay"><div class="panel">
+    <div class="kick">SUSPECT FILE · SEALED VAULT</div><h2>Enter the 4-digit ledger code</h2>
+    <p>The scanner spits out the rules the code obeys. Deduce it — the clues are fresh on every run.</p>
+    <ul class="clues" id="clues"></ul>
+    <div class="code-in"><input id="answer" maxlength="4" inputmode="numeric" placeholder="----" autocomplete="off" />
+      <button id="submit">UNLOCK</button><button id="cancel" class="ghostbtn">Back</button></div><div id="feedback"></div></div></div>
+  <div id="win" class="overlay"><div class="panel" style="border-color:#3a3320">
+    <div class="stamp">RECORD 1/4 SECURED</div>
+    <div class="kick" style="color:#4dff9b">CODE ACCEPTED &nbsp; <span class="codebig" id="wincode"></span></div>
+    <div class="pips"><span class="pip new"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+    <h2>The Black Ledger — Record 1: The Names</h2>
+    <ul class="names"><li>Senator M. Delacroix — appropriations committee</li><li>Judge R. Hale — blocked three extraditions</li>
+      <li>V. Vöros — shipping magnate, 14 shell firms</li><li>Dir. A. Okonkwo — port authority</li><li>Cmdr. L. Reyes — coast guard liaison</li></ul>
+    <p class="quote">"I thought I was hunting smugglers. I was hunting an empire." — Daniel Hayes</p><p class="hint">Record 1 secured.</p>
+    <button id="tonext">Descend to the sea caves &#8594;</button></div></div>
+  <script type="module" src="./game/main.ts"></script>
+</body></html>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0" />
+<title>The Operations Wing — Record 3</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:#0a0505;overflow:hidden;
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;color:#f0e2e2}
+  #app{position:fixed;inset:0} canvas{display:block}
+  #crosshair{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;
+    background:rgba(255,210,210,.85);box-shadow:0 0 5px rgba(0,0,0,.8);display:none;z-index:5}
+  #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);display:none;z-index:6;
+    background:rgba(16,6,6,.82);border:1px solid #7a3a3a;color:#ffcdcd;padding:9px 16px;border-radius:8px;font-size:15px;white-space:nowrap}
+  #banner{position:fixed;left:50%;top:20%;transform:translateX(-50%);display:none;z-index:7;text-align:center;white-space:pre-line;
+    background:rgba(26,6,6,.9);border:1px solid #8a2a2a;color:#ffb4b4;padding:14px 22px;border-radius:10px;font-size:16px}
+  #seq{position:fixed;left:50%;top:6%;transform:translateX(-50%);display:none;z-index:7;letter-spacing:2px;
+    background:rgba(20,6,6,.8);border:1px solid #6a2a2a;color:#ff9e9e;padding:7px 16px;border-radius:20px;font-size:14px}
+  .overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(6,3,3,.88);backdrop-filter:blur(2px)}
+  .panel{max-width:660px;width:90%;background:#160c0c;border:1px solid #3a2020;border-radius:16px;padding:32px 38px;
+    box-shadow:0 24px 70px rgba(0,0,0,.55)}
+  .kick{color:#ff6a6a;font-family:'Cinzel',Georgia,serif;font-size:13px;letter-spacing:4px;margin-bottom:8px}
+  h1{font-family:'Cinzel',Georgia,serif;font-size:36px;letter-spacing:1.5px;margin:0 0 8px;color:#f4dede}
+  h2{font-family:'Cinzel',Georgia,serif;font-size:25px;letter-spacing:1px;margin:0 0 12px;color:#ff8a8a}
+  h2::after{content:'';display:block;width:64px;height:2px;margin-top:9px;background:linear-gradient(90deg,#ff8a8a,transparent)}
+  p,li{font-family:'EB Garamond',Georgia,serif;line-height:1.72;color:#e2d2d2;font-size:17.5px} .hint{color:#a88a8a;font-size:14.5px;margin-top:16px}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+  .card{background:#1e1010;border:1px solid #3a2222;border-radius:10px;padding:12px}
+  .card .cap{color:#e9b7b7;font-size:13px;line-height:1.45;min-height:56px}
+  .card select{width:100%;margin-top:8px;padding:8px;border-radius:7px;background:#0d0707;color:#ffdede;border:1px solid #5a3030;font-size:14px}
+  button{cursor:pointer;border:1px solid #7a3a3a;background:#2a1414;color:#ffe;padding:11px 18px;border-radius:8px;font-size:15px;margin-top:6px} button:hover{background:#3a1c1c}
+  .ghostbtn{border-color:#5a3a3a;background:#180d0d;color:#d9baba}
+  #matchfeedback{color:#ff8a8a;min-height:20px;margin-top:8px;font-size:13px}
+  .reveal{width:100%;max-width:360px;display:block;margin:10px auto;border-radius:8px;border:1px solid #3a2222}
+  .quote{font-family:'EB Garamond',Georgia,serif;font-style:italic;color:#ff8a8a;margin-top:14px;font-size:19.5px}
+  #start{display:flex}
+  .code-in{display:flex;gap:10px;align-items:center;margin-top:12px}
+  #codeinput{flex:1;font-size:22px;letter-spacing:8px;text-align:center;padding:10px;border-radius:8px;border:1px solid #6a3a3a;background:#0d0707;color:#ffdede;font-family:ui-monospace,monospace}
+  #codefeedback{color:#ff8a8a;min-height:20px;margin-top:8px;font-size:13px} #dossfrag{color:#e9cccc;font-family:ui-monospace,monospace}
+  /* --- animated findings screen (Record secured) --- */
+  @keyframes winpop{0%{transform:scale(.65);opacity:0}60%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+  @keyframes fadeup{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  @keyframes stampin{0%{transform:scale(2.8) rotate(14deg);opacity:0}60%{transform:scale(.92) rotate(-7deg);opacity:1}100%{transform:scale(1) rotate(-7deg);opacity:1}}
+  @keyframes sheen{0%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+  @keyframes pipglow{0%,100%{box-shadow:0 0 4px #4dff9b}50%{box-shadow:0 0 16px #4dff9b}}
+  @keyframes photodev{0%{filter:brightness(.1) contrast(.6) sepia(.6);opacity:.3}100%{filter:none;opacity:1}}
+  #win .panel{position:relative;overflow:hidden;animation:winpop .6s cubic-bezier(.2,.9,.3,1.25) both}
+  #win .panel::after{content:'';position:absolute;top:0;bottom:0;width:55%;pointer-events:none;
+    background:linear-gradient(105deg,transparent 20%,rgba(120,255,190,.10) 50%,transparent 80%);animation:sheen 1.9s ease-out .5s both}
+  #win .panel>*{animation:fadeup .55s ease both}
+  #win .panel>*:nth-child(2){animation-delay:.20s} #win .panel>*:nth-child(3){animation-delay:.34s}
+  #win .panel>*:nth-child(4){animation-delay:.48s} #win .panel>*:nth-child(5){animation-delay:.62s}
+  #win .panel>*:nth-child(6){animation-delay:.76s} #win .panel>*:nth-child(7){animation-delay:.90s}
+  #win .reveal{animation:photodev 2.2s ease .5s both}
+  .stamp{position:absolute;top:16px;right:18px;z-index:2;border:3px solid #4dff9b;color:#4dff9b;border-radius:9px;
+    padding:7px 12px;font-weight:800;letter-spacing:2px;font-size:13px;background:rgba(6,24,16,.65);
+    animation:stampin .55s cubic-bezier(.2,1.1,.3,1.15) .85s both}
+  .pips{display:flex;gap:9px;margin:4px 0 10px}
+  .pip{width:11px;height:11px;border-radius:50%;border:1px solid #7a3a3a;background:#160c0c}
+  .pip.done{background:#4dff9b;border-color:#4dff9b}
+  .pip.new{background:#4dff9b;border-color:#4dff9b;animation:pipglow 1.1s ease-in-out infinite}
+  .frag{font-family:ui-monospace,monospace;color:#ff8a8a;font-weight:800;font-size:19px;text-shadow:0 0 10px rgba(255,90,90,.6)}
+</style></head><body>
+  <div id="app"></div><div id="crosshair"></div><div id="prompt"></div><div id="banner"></div><div id="seq"></div>
+  <div id="start" class="overlay"><div class="panel" style="text-align:center">
+    <div class="kick">RECORD 3 — THE EVIDENCE</div><h1>The Operations Wing</h1>
+    <p>A secure operations room deep in the complex — briefing table, humming servers, a wall of monitors,
+      and your father's <b>PROJECT NIGHTFALL</b> board strung with photographs. Cross-reference the board and
+      put a name to every face to recover the file. What surfaces next you were never meant to see.</p>
+    <p class="hint">Arrow keys / WASD move · mouse look · E examine · Esc release</p>
+    <p style="margin-top:16px;color:#ff8a8a;letter-spacing:2px">▶ CLICK TO ENTER (sound on)</p></div></div>
+  <div id="match" class="overlay"><div class="panel">
+    <div class="kick">CROSS-REFERENCE · SUSPECT FILE</div><h2>Put a name to every face</h2>
+    <p>Four surveillance prints, four figures from the Black Ledger. The captions your father scrawled on the
+      back are the tell — cross-reference them against the board.</p>
+    <div class="cards" id="cards"></div>
+    <div id="matchfeedback"></div>
+    <button id="matchsubmit">Confirm the file</button>
+    <button id="matchcancel" class="ghostbtn">Step back</button></div></div>
+  <div id="dossier" class="overlay"><div class="panel">
+    <div class="kick" id="dosstitle">DOSSIER RECOVERED</div>
+    <p id="dosscap"></p>
+    <p id="dossfrag"></p>
+    <p class="hint">The NIGHTFALL terminal needs a 4-digit code — the four fragment digits entered in <b>descending clearance</b>: RED ▸ AMBER ▸ GREEN ▸ BLUE.</p>
+    <button id="dossclose">Log it</button></div></div>
+  <div id="code" class="overlay"><div class="panel">
+    <div class="kick">NIGHTFALL TERMINAL · ACCESS CODE</div><h2>Enter the 4-digit code</h2>
+    <p>Four fragments recovered. Enter their digits in <b>descending clearance order</b> — RED ▸ AMBER ▸ GREEN ▸ BLUE.</p>
+    <div class="code-in"><input id="codeinput" maxlength="4" inputmode="numeric" placeholder="----" autocomplete="off" />
+      <button id="codesubmit">Unlock</button><button id="codeclose" class="ghostbtn">Back</button></div>
+    <div id="codefeedback"></div></div></div>
+  <div id="win" class="overlay"><div class="panel">
+    <div class="stamp">RECORD 3/4 SECURED</div>
+    <div class="kick" style="color:#4dff9b">SAFE OPEN · FILE RECOVERED</div>
+    <div class="pips"><span class="pip done"></span><span class="pip done"></span><span class="pip new"></span><span class="pip"></span></div>
+    <h2>The Photographs — Record 3: The Evidence</h2>
+    <img id="revealimg" class="reveal" alt="recovered photograph" />
+    <p>Officials, a shipping magnate, a judge — and, at the edge of the frame, a man you buried twenty years ago.
+      The date stamp reads the <span class="frag">2</span>nd. Your father is <b>alive</b>.</p>
+    <p class="quote">"I wasn't hunting a crime. I was hunting the people who own it." — Daniel Hayes</p>
+    <button id="next">Descend to the lighthouse base →</button></div></div>
+  <script type="module" src="./game/evidence.ts"></script>
+</body></html>

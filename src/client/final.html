@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0" />
+<title>Beneath the Lighthouse — Record 4</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:#0b0d14;overflow:hidden;
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;color:#eef2f6}
+  #app{position:fixed;inset:0} canvas{display:block}
+  #crosshair{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;
+    background:rgba(255,240,210,.85);box-shadow:0 0 5px rgba(0,0,0,.8);display:none;z-index:5}
+  #prompt{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);display:none;z-index:6;
+    background:rgba(8,10,14,.82);border:1px solid #6a5a3a;color:#f0e2c2;padding:9px 16px;border-radius:8px;font-size:15px;white-space:nowrap}
+  #banner{position:fixed;left:50%;top:20%;transform:translateX(-50%);display:none;z-index:7;text-align:center;white-space:pre-line;
+    background:rgba(10,12,18,.9);border:1px solid #6a5a3a;color:#f0e2c2;padding:14px 22px;border-radius:10px;font-size:16px}
+  .overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(6,7,11,.86);backdrop-filter:blur(3px)}
+  .panel{max-width:640px;width:92%;background:#12141c;border:1px solid #2f313c;border-radius:16px;padding:32px 38px;
+    box-shadow:0 24px 70px rgba(0,0,0,.55)}
+  .kick{color:#e6c15a;font-family:'Cinzel',Georgia,serif;font-size:13px;letter-spacing:4px;margin-bottom:8px}
+  h1{font-family:'Cinzel',Georgia,serif;font-size:36px;letter-spacing:1.5px;margin:0 0 8px;color:#f4ead0}
+  h2{font-family:'Cinzel',Georgia,serif;font-size:25px;letter-spacing:1px;margin:0 0 12px;color:#e6c15a}
+  h2::after{content:'';display:block;width:64px;height:2px;margin-top:9px;background:linear-gradient(90deg,#e6c15a,transparent)}
+  p,li{font-family:'EB Garamond',Georgia,serif;line-height:1.72;color:#ddd5c2;font-size:17.5px}
+  .hint{color:#a89a80;font-size:14.5px;margin-top:14px}
+  .quote{font-family:'EB Garamond',Georgia,serif;font-style:italic;color:#e6c15a;margin:12px 0;font-size:19.5px}
+  /* narration cards while an ending plays out in the hall */
+  #cine{position:fixed;left:50%;bottom:13%;transform:translateX(-50%);z-index:18;max-width:760px;width:92%;text-align:center;
+    font-family:'EB Garamond',Georgia,serif;font-style:italic;font-size:22px;letter-spacing:.5px;color:#f0e6cf;
+    text-shadow:0 2px 18px rgba(0,0,0,.9),0 0 40px rgba(0,0,0,.7);opacity:0;transition:opacity .5s ease;pointer-events:none}
+  #cine.show{opacity:1}
+  #objective{position:fixed;left:50%;top:6%;transform:translateX(-50%);display:none;z-index:7;letter-spacing:2px;
+    background:rgba(14,12,8,.82);border:1px solid #6a5a3a;color:#ffd873;padding:7px 18px;border-radius:20px;
+    font:600 13px ui-monospace,monospace;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  .endtime{font-family:ui-monospace,monospace;font-size:14px;letter-spacing:2.5px;color:#ffd873;
+    animation:fadeup .8s ease 3.0s both;margin-top:10px}
+  #wgrid{display:grid;grid-template-rows:repeat(6,1fr);gap:6px;margin:16px 0;justify-content:center}
+  .wrow{display:grid;grid-template-columns:repeat(5,46px);gap:6px}
+  .wtile{width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-family:ui-monospace,monospace;
+    font-size:24px;font-weight:700;text-transform:uppercase;border:2px solid #33343f;border-radius:6px;color:#f4ead0;background:#171922}
+  .wtile.correct{background:#3f8a4a;border-color:#3f8a4a;color:#fff}
+  .wtile.present{background:#c19a34;border-color:#c19a34;color:#fff}
+  .wtile.absent{background:#2b2c34;border-color:#2b2c34;color:#8a8a92}
+  .code-in{display:flex;gap:10px;align-items:center;margin-top:12px}
+  #wguess{flex:1;font-size:22px;letter-spacing:10px;text-transform:uppercase;text-align:center;padding:10px;border-radius:8px;
+    border:1px solid #6a5a3a;background:#0d0a06;color:#ffeecb;font-family:ui-monospace,monospace}
+  button{cursor:pointer;border:1px solid #6a5a3a;background:#1b1712;color:#f0e2c2;padding:12px 18px;border-radius:8px;font-size:15px;margin-top:8px} button:hover{background:#2a2419}
+  .ghostbtn{border-color:#4a4030;background:#16130d;color:#c9bfa8}
+  #consolefeedback,#choicefeedback{color:#ffb27a;min-height:20px;margin-top:8px;font-size:13px}
+  #start{display:flex}
+  /* --- the keeper's log --- */
+  .logentries{list-style:none;padding:0;margin:14px 0}
+  .logentries li{padding:9px 13px;margin:7px 0;background:#191410;border-left:3px solid #e6c15a;border-radius:4px;
+    font-size:16.5px;color:#e3d5b8;font-family:'EB Garamond',Georgia,serif}
+  .logentries b{color:#ffd873;font-family:ui-monospace,monospace;font-size:12px;letter-spacing:1px;margin-right:6px}
+  .logentries li.marginnote{border-left-color:#7fd7e8;border-left-style:dashed;font-style:italic;color:#b8d8e2;background:#10161a}
+  /* --- the night-watch hand (signal console card table) --- */
+  #hand .panel,#log .panel{max-width:960px}
+  /* --- the keeper's log as three separate page cards (no long scroll) --- */
+  .pagegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0;align-items:start}
+  @media (max-width:900px){.pagegrid{grid-template-columns:1fr}}
+  .pagecard{background:#191410;border:1px solid #3a2f1e;border-radius:12px;padding:13px 15px;min-height:110px}
+  .pagecard h3{font-family:'Cinzel',Georgia,serif;font-size:14.5px;letter-spacing:2px;color:#ffd873;margin:0 0 8px;
+    display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .pagecard h3 .pgno{color:#8a7a5a;font-size:10.5px;letter-spacing:1.5px;font-family:ui-monospace,monospace}
+  .pagecard ul{list-style:none;padding:0;margin:0}
+  .pagecard li{font-family:'EB Garamond',Georgia,serif;font-size:15.5px;line-height:1.5;padding:6px 0 6px 10px;
+    border-left:2px solid #e6c15a;margin:6px 0;color:#e3d5b8}
+  .pagecard li b{color:#ffd873;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:1px;margin-right:6px}
+  .pagecard li.marginnote{border-left-color:#7fd7e8;border-left-style:dashed;font-style:italic;color:#b8d8e2}
+  .pagecard.missing{border-style:dashed;opacity:.7;background:#141009}
+  .pagecard.missing p{font-style:italic;color:#9a8c72;font-size:15px;margin:4px 0}
+  .pagecard.just{border-color:#e6c15a;box-shadow:0 0 20px rgba(230,193,90,.22)}
+  #handslots{display:flex;gap:10px;justify-content:center;margin:14px 0 6px}
+  #handdeck{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin:12px 0 4px}
+  .scard,.sslot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    border:2px solid var(--cc,#3a414c);border-radius:10px;background:linear-gradient(160deg,#161a22 0%,#0c0f14 100%);
+    padding:9px 4px;margin:0;cursor:pointer;box-shadow:inset 0 0 14px rgba(0,0,0,.55);transition:transform .12s ease, box-shadow .12s ease}
+  .scard{min-height:88px}
+  .scard:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 6px 16px rgba(0,0,0,.5),0 0 14px var(--cc);background:#171c26}
+  .scard.used{opacity:.18;cursor:default}
+  .sslot{width:88px;min-height:100px;border-style:dashed;border-color:#3a414c}
+  .sslot.filled{border-style:solid;box-shadow:0 0 16px var(--cc),inset 0 0 14px rgba(0,0,0,.55)}
+  .sslot.filled:hover{transform:translateY(-2px)}
+  .sg{font-size:27px;line-height:1;color:var(--cc,#8a97a6)}
+  .sn{font-family:'Cinzel',Georgia,serif;font-size:25px;font-weight:700;color:#f4ead0;line-height:1}
+  .sc{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:1.6px;color:var(--cc,#8a97a6)}
+  .ord{font-family:'Cinzel',Georgia,serif;font-size:24px;color:#454e5c}
+  #handcount{margin-top:2px;color:#ffd873}
+  #handfeedback{color:#ffb27a;min-height:22px;margin-top:8px;font-size:14.5px;text-align:center;font-family:'EB Garamond',Georgia,serif}
+  .handbar{display:flex;gap:10px;justify-content:center;margin-top:6px}
+  /* --- the reunion (meeting) --- */
+  #meeting{background:rgba(4,5,8,.88)}
+  #meeting .panel{border-color:#6a5a3a;background:rgba(14,12,9,.92)}
+  .sil{width:74px;height:74px;margin:0 auto 10px;border-radius:50%;position:relative;overflow:hidden;
+    background:radial-gradient(circle at 50% 30%, #2a2418 0%, #0c0a07 70%);border:1px solid #6a5a3a;box-shadow:0 0 28px rgba(230,193,90,.25)}
+  .sil::before{content:'';position:absolute;left:50%;top:16px;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:#050403}
+  .sil::after{content:'';position:absolute;left:50%;top:44px;width:44px;height:34px;margin-left:-22px;border-radius:12px 12px 0 0;background:#050403}
+  @keyframes mfade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .mline{font-family:'EB Garamond',Georgia,serif;font-style:italic;font-size:19.5px;color:#f0e2c2;margin:11px 0;animation:mfade .8s ease both;min-height:1.2em}
+  #mnext{display:inline-block}
+  /* --- the choice cards --- */
+  #choice .panel{max-width:620px}
+  .choices{display:grid;gap:13px;margin-top:16px}
+  @keyframes cardin{0%{opacity:0;transform:translateY(26px) scale(.96)}100%{opacity:1;transform:none}}
+  .echoice{text-align:left;padding:15px 17px;animation:cardin .6s cubic-bezier(.2,.9,.3,1.15) both;position:relative;overflow:hidden}
+  .echoice .t{font-size:16px;font-weight:700;letter-spacing:1.5px}
+  .echoice .d{color:#b3a98f;font-size:13px;margin-top:4px}
+  .c-expose{border-color:#3fd0e6}.c-expose .t{color:#9fe8f4}
+  .c-expose:hover{background:#0e2a30;box-shadow:0 0 22px rgba(63,208,230,.35);transform:translateY(-2px)}
+  .c-destroy{border-color:#ff8a5a}.c-destroy .t{color:#ffc4a8}
+  .c-destroy:hover{background:#2e1710;box-shadow:0 0 22px rgba(255,122,58,.35);transform:translateY(-2px)}
+  .c-bury{border-color:#7fa8c9}.c-bury .t{color:#c4dcef}
+  .c-bury:hover{background:#101c28;box-shadow:0 0 22px rgba(127,168,201,.3);transform:translateY(-2px)}
+  /* --- the endings: full-bleed, animated, each with its own weather --- */
+  @keyframes bgshift{0%{background-position:0% 30%}100%{background-position:100% 70%}}
+  @keyframes titlein{0%{opacity:0;letter-spacing:14px;transform:translateY(10px)}100%{opacity:1;letter-spacing:2px;transform:none}}
+  @keyframes kickpulse{0%,100%{opacity:.85}50%{opacity:1;text-shadow:0 0 14px currentColor}}
+  @keyframes fadeup{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  @keyframes stampin{0%{transform:scale(2.8) rotate(14deg);opacity:0}60%{transform:scale(.92) rotate(-7deg);opacity:1}100%{transform:scale(1) rotate(-7deg)}}
+  @keyframes rise{0%{transform:translate(0,0) scale(1);opacity:0}10%{opacity:.9}100%{transform:translate(var(--drift,0px),-104vh) scale(.35);opacity:0}}
+  #ending{background:rgba(6,7,11,.6)}
+  #ending .panel{position:relative;overflow:hidden;text-align:center;max-width:640px;z-index:1;
+    background:rgba(10,11,16,.78);backdrop-filter:blur(4px)}
+  #endfx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+  #endfx i{position:absolute;bottom:-14px;width:6px;height:6px;border-radius:50%;opacity:0;animation:rise linear infinite}
+  #endkick{font-size:13px;letter-spacing:4px;animation:kickpulse 2.2s ease-in-out .2s infinite}
+  #endtitle{font-size:44px;margin:6px 0 12px;animation:titlein 1.3s cubic-bezier(.2,.8,.2,1) .25s both}
+  #endbody{animation:fadeup .9s ease .9s both;text-align:left}
+  #endquote{font-size:18px;animation:fadeup .9s ease 1.5s both}
+  .endepi{list-style:none;padding:0;margin:14px 0 4px;text-align:left}
+  .endepi li{padding:6px 0 6px 14px;border-left:2px solid rgba(255,255,255,.2);margin:6px 0;
+    font-family:ui-monospace,monospace;font-size:13px;letter-spacing:.5px;opacity:0;animation:fadeup .8s ease both}
+  #ending .stamp{position:absolute;top:16px;right:18px;border:3px solid #e6c15a;color:#e6c15a;border-radius:9px;
+    padding:7px 12px;font-weight:800;letter-spacing:2px;font-size:13px;background:rgba(24,18,6,.6);
+    animation:stampin .55s cubic-bezier(.2,1.1,.3,1.15) 1s both}
+  #restart{animation:fadeup .8s ease 4.4s both}
+  .endtag{animation:fadeup .8s ease 3.6s both}
+  /* per-ending weather */
+  .end-expose{background:radial-gradient(120% 120% at 50% 20%, rgba(28,78,96,.72) 0%, rgba(5,10,14,.85) 60%);
+    background-size:160% 160%;animation:bgshift 7s ease-in-out infinite alternate}
+  .end-expose #endtitle,.end-expose #endkick{color:#9fe8f4}
+  .end-expose #endquote{color:#7fd7e8}
+  .end-expose #endfx i{background:#bfe9ff;box-shadow:0 0 12px #7fd7ff}
+  .end-expose .endepi li{border-color:#3fd0e6;color:#c9ecf4}
+  .end-destroy{background:radial-gradient(120% 130% at 50% 85%, rgba(122,44,10,.72) 0%, rgba(10,6,4,.88) 62%);
+    background-size:160% 160%;animation:bgshift 5s ease-in-out infinite alternate}
+  .end-destroy #endtitle,.end-destroy #endkick{color:#ffb88a}
+  .end-destroy #endquote{color:#ff9a6a}
+  .end-destroy #endfx i{background:#ffb27a;box-shadow:0 0 12px #ff7a3a;width:5px;height:5px}
+  .end-destroy .endepi li{border-color:#ff8a5a;color:#f4d4c2}
+  .end-bury{background:radial-gradient(130% 130% at 50% 0%, rgba(16,32,48,.8) 0%, rgba(3,5,9,.94) 65%);
+    background-size:160% 160%;animation:bgshift 10s ease-in-out infinite alternate}
+  .end-bury #endtitle,.end-bury #endkick{color:#a8c4dc}
+  .end-bury #endquote{color:#8fb0cc}
+  .end-bury #endfx i{background:#7fa8c9;box-shadow:0 0 9px #4a7a9a;width:4px;height:4px}
+  .end-bury .endepi li{border-color:#7fa8c9;color:#c2d4e4}
+</style></head><body>
+  <div id="app"></div><div id="crosshair"></div><div id="prompt"></div><div id="banner"></div><div id="cine"></div><div id="objective"></div>
+  <div id="start" class="overlay"><div class="panel" style="text-align:center">
+    <div class="kick">RECORD 4 — THE FINAL MESSAGE</div><h1>Beneath the Lighthouse</h1>
+    <p>A vast stone undercroft: arched alcoves, a checkerboard floor strewn with rubble, and the great Fresnel lamp on its
+      pedestal under a single shaft of light. The lamp answers only the keeper's old <b>signal console</b>: twelve signal
+      cards in a drawer, five seats on the console — his <b>night-watch hand</b>, played in order. The rules of the true
+      hand fill the <b>keeper's log</b>, torn into three pages and <b>hidden</b>: a locked footlocker, a jammed coal chute,
+      a shelf out of reach. Each page points to the next. Recover the rules, reason out the hand,
+      restore power, then break the lamp's cipher-word to open what he hid.</p>
+    <p class="hint">Arrow keys / WASD move · mouse look · E interact · Esc release</p>
+    <p style="margin-top:16px;color:#e6c15a;letter-spacing:2px">▶ CLICK TO ENTER (sound on)</p></div></div>
+
+  <div id="log" class="overlay"><div class="panel">
+    <div class="kick">KEEPER'S LOG · D. HAYES</div><h2>Twenty years of night watches</h2>
+    <p>Grease-stained, torn, scattered. Between the weather notes he wrote down the rules of his <b>night-watch hand</b> —
+      never the hand itself, always its habits: colours, marks, what touches what, what plays first. Recover every page,
+      then reason out <b>five cards in order</b> from the twelve in the console drawer.</p>
+    <p class="hint" id="logstatus" style="margin-top:2px;color:#ffd873"></p>
+    <div class="pagegrid" id="logpages"></div>
+    <p class="hint">The console tests the whole hand at once — one true play among 95,040. No guessing that.</p>
+    <button id="logclose">Back to the hall</button></div></div>
+
+  <div id="hand" class="overlay"><div class="panel">
+    <div class="kick">THE SIGNAL CONSOLE · NIGHT WATCH</div><h2>Play the keeper's hand</h2>
+    <p style="margin-top:0">Twelve signal cards, five seats, <b>one order</b>. Click a card to seat it; click a seated card to send it back.
+      Every rule below is the truth — the right hand satisfies all of them at once.</p>
+    <p class="hint" id="handcount"></p>
+    <div class="pagegrid" id="handpages"></div>
+    <div id="handslots"></div>
+    <div id="handdeck"></div>
+    <div id="handfeedback"></div>
+    <div class="handbar"><button id="handplay">▶ PLAY THE HAND</button><button id="handclear" class="ghostbtn">Clear the seats</button>
+      <button id="handcancel" class="ghostbtn">Step back</button></div></div></div>
+
+  <div id="console" class="overlay"><div class="panel">
+    <div class="kick">FIELD RECORDER · D. HAYES</div><h2>The Lighthouse Protocol</h2>
+    <p class="quote" id="wclue">"..."</p>
+    <p>Break the five-letter cipher-word. <b style="color:#3f8a4a">Green</b> = right letter, right place ·
+      <b style="color:#c19a34">Amber</b> = right letter, wrong place · grey = not in the word. Six tries.</p>
+    <div id="wgrid"></div>
+    <div class="code-in"><input id="wguess" maxlength="5" placeholder="_____" autocomplete="off" autocapitalize="characters" />
+      <button id="wsubmit">ENTER</button><button id="charcancel" class="ghostbtn">Back</button></div>
+    <div id="consolefeedback"></div></div></div>
+
+  <div id="meeting" class="overlay"><div class="panel" style="text-align:center">
+    <div class="sil"></div>
+    <div class="kick">THE HIDDEN CHAMBER</div><h2 style="margin-bottom:2px">Captain Daniel Hayes</h2>
+    <p class="hint" style="margin-top:2px">missing twenty years, presumed lost at sea — standing in the doorway</p>
+    <p style="font-style:italic;color:#b8a97f;margin:10px 0 2px;font-size:16.5px">He steps into the lamplight. Older. Thinner. Alive.</p>
+    <div id="mlines"></div>
+    <button id="mnext" style="visibility:hidden">Four records. One decision. →</button></div></div>
+
+  <div id="choice" class="overlay"><div class="panel">
+    <div class="kick" style="color:#4dff9b">RECORD 4 — THE FINAL MESSAGE · RECOVERED</div><h2>Decide what the truth is worth</h2>
+    <p class="quote">"I wasn't killed. I disappeared to protect the evidence — and you. Everything they buried is in your hands now."</p>
+    <p class="hint" style="text-align:center;margin-top:2px">Three doors out of twenty years. There is no wrong choice — and no way back. Each plays out before your eyes.</p>
+    <div class="choices" id="choices"></div>
+    <div id="choicefeedback"></div></div></div>
+
+  <div id="ending" class="overlay">
+    <div id="endfx"></div>
+    <div class="panel">
+    <div class="stamp">CASE FILE · 4/4</div>
+    <div class="kick" id="endkick">ENDING</div><h1 id="endtitle"></h1>
+    <p id="endbody"></p>
+    <p class="quote" id="endquote"></p>
+    <p class="endtime" id="endtime"></p>
+    <ul class="endepi" id="endepi"></ul>
+    <p class="hint endtag">"Some secrets are lost at sea. Others are buried beneath the lighthouse."</p>
+    <button id="restart">Return to the pier &#8635;</button></div></div>
+
+  <script type="module" src="./game/final.ts"></script>
+</body></html>

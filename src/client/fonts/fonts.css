@@ -1,0 +1,9 @@
+/* Self-hosted fonts (SIL Open Font License — see LICENSE files beside this
+ * sheet). Bundled locally so the game keeps its typography inside sandboxed
+ * webviews (e.g. Reddit posts) where external font CDNs are unavailable. */
+@font-face{font-family:'Cinzel';font-style:normal;font-weight:600;font-display:swap;src:url('cinzel-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Cinzel';font-style:normal;font-weight:700;font-display:swap;src:url('cinzel-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:400;font-display:swap;src:url('eb-garamond-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:600;font-display:swap;src:url('eb-garamond-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:italic;font-weight:400;font-display:swap;src:url('eb-garamond-latin-400-italic.woff2') format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:italic;font-weight:600;font-display:swap;src:url('eb-garamond-latin-600-italic.woff2') format('woff2')}
