@@ -12,10 +12,6 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
-      devvit:
-        patterns:
-          - "devvit"
-          - "@devvit/*"
       eslint:
         patterns:
           - "eslint"
@@ -29,6 +25,9 @@ updates:
         patterns:
           - "tailwindcss"
           - "@tailwindcss/*"
+      phaser:
+        patterns:
+          - "phaser"
       three:
         patterns:
           - "three"

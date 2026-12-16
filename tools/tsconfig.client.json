@@ -1,16 +1,13 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "outDir": "../dist/types/client",
-    "tsBuildInfoFile": "../dist/types/client/tsconfig.tsbuildinfo",
+    "outDir": "../dist-types/client",
+    "tsBuildInfoFile": "../dist-types/client/tsconfig.tsbuildinfo",
     "customConditions": ["browser"],
+    "emitDeclarationOnly": true,
+    "declaration": true,
     "rootDir": "../src/client"
   },
   "include": ["../src/client/**/*"],
-  "exclude": [],
-  "references": [
-    {
-      "path": "./tsconfig.shared.json"
-    }
-  ]
+  "exclude": []
 }

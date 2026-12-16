@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { Engine, Progress } from './engine';
 import { caveRock, woodPlank, gravel, fernTex } from './textures';
 import { Snd } from './audio';
-import { timerStart } from './timer';
+import { Passage, handoff, chapter, takeArrival, continueRide, say, isDebug } from './passage';
+import { concreteWall, concreteFloor } from './textures';
+import { Journal } from './journal';
+import { Q, TAPES, NETWORK, type Mark } from './story';
 
 /* ===========================================================================
  * THE LIGHTHOUSE PROTOCOL — Record 2: The Routes  ·  "The Sea Caves"
@@ -66,14 +69,26 @@ const bed = new THREE.Mesh(new THREE.PlaneGeometry(W, D), gravelMat);
 bed.rotation.x = -Math.PI / 2; scene.add(bed);
 const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), rockDark);
 ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
-for (const [x, z, w, d] of [[0, -D / 2, W, 1.2], [0, D / 2, W, 1.2], [-W / 2, 0, 1.2, D], [W / 2, 0, 1.2, D]] as const) {
+/* connecting routes cut through the rock: IN from the tidal lock (south wall,
+ * x≈3.5, down a stone stair) and OUT through the pump-room door (north, x≈-9) */
+const IN_X = 3.5, OUT_X = -9, GAPW = 1.2, ARCH = 3.0;
+const rockSlab = (x1: number, z1: number, x2: number, z2: number, y0 = 0, y1 = H) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, y1 - y0, z2 - z1), rock);
+  m.position.set((x1 + x2) / 2, (y0 + y1) / 2, (z1 + z2) / 2); scene.add(m);
+};
+rockSlab(-W / 2 - 0.6, D / 2 - 0.6, IN_X - GAPW, D / 2 + 0.6); rockSlab(IN_X + GAPW, D / 2 - 0.6, W / 2 + 0.6, D / 2 + 0.6);
+rockSlab(IN_X - GAPW, D / 2 - 0.6, IN_X + GAPW, D / 2 + 0.6, ARCH, H);
+rockSlab(-W / 2 - 0.6, -D / 2 - 0.6, OUT_X - GAPW, -D / 2 + 0.6); rockSlab(OUT_X + GAPW, -D / 2 - 0.6, W / 2 + 0.6, -D / 2 + 0.6);
+rockSlab(OUT_X - GAPW, -D / 2 - 0.6, OUT_X + GAPW, -D / 2 + 0.6, ARCH, H);
+for (const [x, z, w, d] of [[-W / 2, 0, 1.2, D], [W / 2, 0, 1.2, D]] as const) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), rock);
   m.position.set(x, H / 2, z); scene.add(m);
 }
-eng.addCollider({ minX: -1e3, maxX: 1e3, minZ: D / 2 - 0.7, maxZ: 1e3 });
-eng.addCollider({ minX: -1e3, maxX: 1e3, minZ: -1e3, maxZ: -D / 2 + 0.7 });
-eng.addCollider({ minX: -1e3, maxX: -W / 2 + 0.7, minZ: -1e3, maxZ: 1e3 });
-eng.addCollider({ minX: W / 2 - 0.7, maxX: 1e3, minZ: -1e3, maxZ: 1e3 });
+const OW = W / 2 + 0.6, OD = D / 2 + 0.6;
+eng.addCollider({ minX: -OW, maxX: IN_X - GAPW, minZ: D / 2 - 0.7, maxZ: OD }); eng.addCollider({ minX: IN_X + GAPW, maxX: OW, minZ: D / 2 - 0.7, maxZ: OD });
+eng.addCollider({ minX: -OW, maxX: OUT_X - GAPW, minZ: -OD, maxZ: -D / 2 + 0.7 }); eng.addCollider({ minX: OUT_X + GAPW, maxX: OW, minZ: -OD, maxZ: -D / 2 + 0.7 });
+eng.addCollider({ minX: -OW, maxX: -W / 2 + 0.7, minZ: -OD, maxZ: OD });
+eng.addCollider({ minX: W / 2 - 0.7, maxX: OW, minZ: -OD, maxZ: OD });
 
 // craggy rock SHELL — dense overlapping boulders cover every wall so no flat
 // plane is ever visible (this is what makes it read as a cave, not a room).
@@ -87,6 +102,7 @@ const wallLine = (fixed: 'x' | 'z', sign: number) => {
       const x = fixed === 'x' ? sign * (W / 2 - rf(0, 0.7)) : along;
       const z = fixed === 'x' ? along : sign * (D / 2 - rf(0, 0.7));
       if (fixed === 'z' && sign > 0 && Math.abs(x) < 7) continue; // keep the dock wall open
+      if (fixed === 'z' && sign < 0 && Math.abs(x - OUT_X) < 2.4 + s * 0.8) continue; // the pump-room door
       // never bury a gate: clearance accounts for THIS rock's actual reach
       // (scale = its radius), on every row — big top-row boulders used to
       // stretch down and clip straight through the sluice wheels.
@@ -104,6 +120,7 @@ wallLine('x', -1); wallLine('x', 1); wallLine('z', -1); wallLine('z', 1);
 for (let k = 0; k < 16; k++) {
   const x = rf(-W / 2 + 2, W / 2 - 2), z = rf(-D / 2 + 2, D / 2 - 2);
   if (Math.abs(x) < 12 && z > -13 && z < 11) continue;   // keep the central harbour + chest clear
+  if (Math.hypot(x - OUT_X, z + D / 2) < 6) continue;      // and the path to the pump-room door
   const s = rf(0.9, 2.0);
   if (nearGate(x, z, 2.4 + s)) continue;                 // radius-aware: no boulder can touch a gate
   const b = new THREE.Mesh(chunkGeo, k % 2 ? rock : rockDark);
@@ -123,6 +140,7 @@ const spikeGeo = new THREE.ConeGeometry(0.4, 2.4, 8);
 for (let k = 0; k < 40; k++) {
   const x = rf(-W / 2 + 1, W / 2 - 1), z = rf(-D / 2 + 1, D / 2 - 1);
   if (Math.hypot(x, z - (D / 2 - 4)) < 3) continue;
+  if (Math.hypot(x - OUT_X, z + D / 2) < 4 || Math.hypot(x - IN_X, z - D / 2) < 3) continue;
   const up = Math.random() < 0.45;
   const s = rf(0.5, 1.5);
   if (nearGate(x, z, (up ? 3.0 : 2.7) + s * 0.5)) continue;   // no spikes through the gates
@@ -344,7 +362,12 @@ function plate(sym: Sym): THREE.MeshStandardMaterial {
 interface Valve { x: number; z: number; ry: number; sym: Sym; done: boolean; wheel: THREE.Object3D; ring: THREE.MeshStandardMaterial; lamp: THREE.PointLight }
 const shuffle4 = <T,>(a: T[]): T[] => shuffleArr(a);
 const gateSyms = shuffle4<Sym>(['ANCHOR', 'WAVE', 'SHELL', 'STAR']);   // symbol on each gate
-const ORDER = shuffle4<Sym>(['ANCHOR', 'WAVE', 'SHELL', 'STAR']);      // the order shown on the chart
+// The chart lists the gates by NAME — the order a shipment passes through the
+// network's hands — and the gates carry the Black Ledger's MARKS. Room 1 dealt
+// the marks; without them (page loaded directly) the chart falls back to symbols.
+const LEDGER = Journal.fact<Record<string, Mark>>('marks');
+const ORDER: Sym[] = LEDGER ? NETWORK.map((c) => LEDGER[c.key]! as Sym) : shuffle4<Sym>(['ANCHOR', 'WAVE', 'SHELL', 'STAR']);
+const nameOf = (sym: Sym) => NETWORK.find((c) => LEDGER?.[c.key] === sym);
 const valves: Valve[] = [];
 gateSyms.forEach((sym, i) => {
   const [x, z, ry] = GATE_SPOTS[i]!;
@@ -438,6 +461,11 @@ function collect() {
     collected = true; Progress.set('record2', 4);
     Snd.record();
     eng.setPaused(true); $('win').style.display = 'flex'; $('seq').style.display = 'none';
+    pumpDoor.unlock();
+    Journal.add('evidence', 'rec2', 2, 'RECORD 2 · The Sea Charts (the routes)', 'The MARIS NOVA (Vöros) runs dark up the coast on the 2nd of every month and empties her hold into the tide-room caves. Sluices open 02:00–04:00; the pumps lift the cargo into Pump Station 3 and the Operations Wing above.\nMargin, in his hand: "Ask who kept the patrols away."');
+    Journal.secure(2);
+    Journal.answer('how', 'On the MARIS NOVA, by night on the 2nd, into the sea caves under the lighthouse — then up through Pump Station 3 into the Operations Wing. (Record 2)');
+    Journal.objective('Through the pump-room door (north wall) and up to Pump Station 3. Follow the cargo into the Operations Wing — RECORD 3.');
   }
 }
 
@@ -550,11 +578,149 @@ function chooseCourse(row: Dir4[]) {
 $('routewatch').addEventListener('click', playCourse);
 $('routecancel').addEventListener('click', () => { $('route').style.display = 'none'; eng.setPaused(false); });
 
+/* ===========================================================================
+ * CONNECTING ROUTES
+ *  IN : tidal lock ─▶ smugglers' boardwalk ─▶ cut-stone stair down 3 m ─▶ dock
+ *  OUT: rusted pump-room door (dogged shut until the chest is opened) ─▶ rock
+ *       fissure ─▶ grated catwalk climbing 4.5 m beside the pump mains ─▶
+ *       PUMP STATION 3 (concrete: the facility begins) ─▶ freight lift UP
+ * ==========================================================================*/
+const kit = new Passage({ scene, COL: eng.COL, player: eng.camera, eye: eng.eye, addInteract: (i) => eng.addInteract(i), lightScale: 1.1, record: 2 });
+Journal.mount();
+Journal.ask('how', Q.how);
+Journal.objective(LEDGER ? 'Drain the harbour: open the four sluice gates in the order on Dad\'s chart — names to ledger marks.' : 'Drain the harbour: open the four sluice gates in the order on Dad\'s chart.', true);
+// Dad's third tape, on a crate at the foot of the stair
+kit.box(4.95, 13.75, 5.75, 14.55, 0.11, 0.72, hullMat, true);
+kit.recorder(5.35, 0.72, 14.15, TAPES.caves.id, TAPES.caves.title, TAPES.caves.lines);
+eng.groundAt = (x, z) => kit.ground.at(x, z);
+const pumpWall = new THREE.MeshStandardMaterial({ map: concreteWall('#5d625f'), roughness: 0.9 });
+const pumpFloor = new THREE.MeshStandardMaterial({ map: concreteFloor('#4a4e4c'), roughness: 0.5, metalness: 0.2 });
+let inLock: ReturnType<typeof kit.lift>;
+{
+  const x0 = IN_X - 1.3, x1 = IN_X + 1.3, zW = D / 2 - 0.6, zS0 = D / 2 + 0.6, zS1 = zS0 + 7, zL = zS1 + 2.6, TOP = 3.0, LX = 11.8;
+  kit.floor(x0, zW, x1, zS0, 0, rock);
+  kit.stairs(x0, zS0, x1, zS1, 'z', zS0, zS1, 0, TOP, rock, plankDark);
+  kit.floor(x0, zS1, LX, zL, TOP, plankMat);                                  // landing + boardwalk
+  for (let z = zS0; z < zS1; z += 1.4) kit.ceiling(x0 - 0.3, z, x1 + 0.3, z + 1.45, ARCH + 0.4 + TOP * ((z - zS0) / (zS1 - zS0)), rockDark);
+  kit.ceiling(x0 - 0.3, zS1, LX, zL + 0.3, TOP + 3.1, rockDark);
+  kit.wall(x0 - 0.3, zW, x0, zL + 0.3, -0.3, TOP + 3.4, rock);
+  kit.wall(x1, zW, x1 + 0.3, zS1, -0.3, TOP + 3.4, rock);
+  kit.wall(x1, zS1 - 0.3, LX, zS1, TOP - 0.3, TOP + 3.4, rock);
+  kit.wall(x0, zL, LX, zL + 0.3, TOP - 0.3, TOP + 3.4, rock);
+  // rough rock crowding the passage (decor only — inside the wall line)
+  const geo = new THREE.IcosahedronGeometry(1, 1);
+  for (let i = 0; i < 14; i++) {
+    const s = rf(0.45, 0.8), onStairs = i < 8;
+    const b = new THREE.Mesh(geo, i % 2 ? rock : rockDark); b.scale.set(s * 0.55, s, s); b.rotation.set(i, i * 1.3, i * 2.1);
+    if (onStairs) b.position.set(i % 4 < 2 ? x0 - 0.1 : x1 + 0.1, rf(0.3, 2.6) + TOP * (i / 8), zS0 + (i / 8) * 7);
+    else b.position.set(x1 + rf(0.5, 6.5), TOP + rf(2.4, 2.9), i % 2 ? zS1 - 0.05 : zL + 0.05);
+    kit.add(b);
+  }
+  // rope handrail down the stair
+  kit.pipe(new THREE.Vector3(x1 - 0.12, 0.95, zS0), new THREE.Vector3(x1 - 0.12, TOP + 0.95, zS1), 0.025, new THREE.MeshStandardMaterial({ color: 0x8a7350, roughness: 1 }));
+  kit.lamp(IN_X, TOP + 2.2, zS1 + 1.3, { kind: 'lantern', color: 0xffb060, intensity: 1.3, dist: 8, flicker: 0.12 });
+  kit.lamp(LX - 3, TOP + 2.3, zS1 + 1.3, { kind: 'lantern', color: 0xffb060, intensity: 1.1, dist: 7, flicker: 0.3, light: false });
+  kit.lamp(x1 - 0.25, 2.6, zS0 + 1.8, { kind: 'lantern', color: 0xffa850, intensity: 1.0, dist: 7, flicker: 0.2, light: false });
+  kit.drip(IN_X - 0.4, ARCH + 1.6, zS0 + 3.5, 1.5);
+  kit.drip(LX - 4.5, TOP + 2.9, zS1 + 1.6, TOP);
+  kit.fog(IN_X, 0.25, zW + 1.6, 2.6, 4.5, 0x8fc6c8, 0.2);
+  kit.box(LX - 6.2, zL - 0.9, LX - 5.4, zL - 0.15, TOP, TOP + 0.75, hullMat, true);                 // smuggler's crate
+  kit.sign(x0 + 0.02, TOP + 1.6, zS1 + 1.3, Math.PI / 2, 1.2, 0.55, ['NO NAKED FLAME', 'TIDE ROOM BELOW'], 'warn');
+  kit.sign(x1 + 0.32, 1.9, zS0 + 1.2, -Math.PI / 2, 1.4, 0.6, ['the chart', 'is the law'], 'chalk');
+  kit.note(LX - 5.8, TOP + 0.75, zL - 0.5, "Smuggler's tally (chalk on the lid)",
+    'Four wheels, four marks: ANCHOR · WAVE · SHELL · STAR.\n"Old man\'s chart says which first. Turn \'em out of order and the harbour fills right back up."');
+  kit.atmosphere({ minX: x0, maxX: LX + 2.4, minZ: zS0, maxZ: zL + 0.3 }, 0x0a181c, 0.03);
+  inLock = kit.lift({ x: LX + 1.1, z: (zS1 + zL) / 2, y: TOP, open: '-x', below: 4, above: 1, style: 'lock', name: 'tidal lock' });
+}
+
+let pumpDoor: ReturnType<typeof kit.door>;
+{
+  const zN = -D / 2 + 0.6, xa = OUT_X - 1.3, xb = OUT_X + 1.3, zF = zN - 3.0, zC = zF - 11, zW0 = zC - 3.0, TOP = 4.5, WX = OUT_X - 6.5;
+  pumpDoor = kit.door({ x: OUT_X, z: -D / 2, along: 'x', width: 1.9, height: 2.6, y: 0, style: 'rust', locked: true, name: 'pump-room door',
+    lockedText: 'A rusted pump-room door, dogged shut from the far side.\nSomething in this cave must release it.' });
+  kit.floor(xa, zN, xb, zF, 0, gravelMat);
+  kit.ceiling(xa - 0.3, zF - 0.3, xb + 0.3, zN, ARCH + 0.3, rockDark);
+  kit.catwalk(xa + 0.15, zF, xb - 0.15, zC, 'z', zF, zC, 0, TOP);
+  for (let z = zF; z > zC; z -= 1.4) kit.ceiling(xa - 0.3, z - 1.45, xb + 0.3, z, ARCH + 0.8 + TOP * ((zF - z) / (zF - zC)), rockDark);
+  kit.floor(xa, zW0, xb, zC, TOP, pumpFloor);                                 // pump-room landing
+  kit.floor(WX, zW0, xa, zC - 0.4, TOP, pumpFloor);                             // west corridor
+  kit.ceiling(WX, zW0 - 0.3, xb + 0.3, zC + 0.3, TOP + 3.0, pumpWall);
+  kit.wall(xa - 0.3, zC - 0.4, xa, zN + 0.6, -0.3, TOP + 3.4, rock);          // fissure west
+  kit.wall(xb, zW0 - 0.3, xb + 0.3, zN + 0.6, -0.3, TOP + 3.4, rock);         // fissure east
+  kit.wall(WX, zW0 - 0.3, xb, zW0, TOP - 0.3, TOP + 3.4, pumpWall);           // north wall (pump room + corridor)
+  kit.wall(WX, zC - 0.4, xa, zC - 0.1, TOP - 0.3, TOP + 3.4, pumpWall);       // corridor south wall
+  // the pump mains run with you up the climb
+  const pipeM = new THREE.MeshStandardMaterial({ color: 0x3e5a5c, roughness: 0.55, metalness: 0.55 });
+  kit.pipe(new THREE.Vector3(xb - 0.05, 0.35, zN + 0.4), new THREE.Vector3(xb - 0.05, 0.35, zF), 0.17, pipeM);
+  kit.pipe(new THREE.Vector3(xb - 0.05, 0.35, zF), new THREE.Vector3(xb - 0.05, TOP + 0.35, zC), 0.17, pipeM);
+  kit.pipe(new THREE.Vector3(xb - 0.05, TOP + 0.35, zC), new THREE.Vector3(xb - 0.05, TOP + 0.35, zW0 + 0.3), 0.17, pipeM);
+  kit.pipe(new THREE.Vector3(xa + 0.08, ARCH, zN + 0.4), new THREE.Vector3(xa + 0.08, ARCH, zF), 0.08, kit.mats.pipe);
+  kit.pipe(new THREE.Vector3(xa + 0.08, ARCH, zF), new THREE.Vector3(xa + 0.08, ARCH + TOP, zC), 0.08, kit.mats.pipe);
+  kit.lamp(OUT_X, ARCH - 0.2, zN - 1.5, { kind: 'cage', color: 0x9fe8ee, intensity: 1.0, dist: 7, flicker: 0.3, light: false });
+  kit.lamp(OUT_X, ARCH + 2.6, (zF + zC) / 2, { kind: 'cage', color: 0xdfeee8, intensity: 1.1, dist: 8, flicker: 0.5 });
+  kit.lamp(OUT_X, TOP + 2.75, zC - 1.5, { kind: 'tube', color: 0xe6f0f4, intensity: 1.4, dist: 9, flicker: 0.05 });
+  kit.lamp(WX + 2.2, TOP + 2.75, zC - 1.5, { kind: 'tube', color: 0xe6f0f4, intensity: 1.0, dist: 8, flicker: 0.6, light: false });
+  kit.drip(OUT_X + 0.5, ARCH + 0.2, zN - 2.2, 0);
+  kit.drip(OUT_X - 0.4, ARCH + 1.6 + TOP * 0.3, zF - 3.5, TOP * 0.3);
+  kit.fog(OUT_X, 0.2, zN - 1.5, 2.6, 3, 0x8fc6c8, 0.2);
+  kit.sign(OUT_X, ARCH + 0.35, -D / 2 + 0.62, 0, 1.4, 0.36, ['PUMP ROOM 3'], 'info');
+  kit.sign(xa + 0.02, TOP + 1.7, zC - 1.5, Math.PI / 2, 1.5, 0.75, ['PUMP STATION 3', 'FACILITY ACCESS'], 'info');
+  kit.sign(OUT_X, TOP + 1.7, zW0 + 0.02, 0, 1.2, 0.7, ['AUTHORISED', 'MAINTENANCE ONLY'], 'danger');
+  kit.sign(xb - 0.02, 1.6, zF + 1.0, -Math.PI / 2, 1.0, 0.5, ['CAUTION', 'WET GRATING'], 'warn');
+  kit.debris(xa + 0.6, zN - 2.6, 0, 8, 0.35, rockDark);
+  kit.note(OUT_X - 0.7, TOP, zC - 2.2, 'Pump log (torn page)',
+    '"02:00 — sluices open for the night boats. 04:00 — closed. DO NOT LOG.\n\nUpstairs wants the harbour dry when the ships come in, and nobody asks what\'s in the crates."');
+  kit.atmosphere({ minX: xa, maxX: xb, minZ: zC, maxZ: zN - 0.6 }, 0x0c1c20, 0.03);
+  kit.atmosphere({ minX: WX - 2.4, maxX: xb, minZ: zW0, maxZ: zC }, 0x1a1e20, 0.02);
+  const up = kit.lift({ x: WX - 1.1, z: (zW0 + zC - 0.4) / 2, y: TOP, open: '+x', below: 1, above: 8, style: 'freight', name: 'freight lift' });
+  let going = false;
+  kit.interact({
+    x: up.o.x, z: up.o.z, r: 0.65,
+    label: () => (going ? null : '[E]  Send the freight lift up — the Operations Wing'),
+    onE: () => {
+      if (going) return;
+      going = true; up.setGate(false);
+      window.setTimeout(() => {
+        up.ride(7, 6.5);
+        chapter('FREIGHT LIFT · ASCENDING', 'Record 3 — The Evidence', 3600);
+        window.setTimeout(() => handoff('evidence', new THREE.Euler().setFromQuaternion(eng.camera.quaternion, 'YXZ').y - up.yaw), 2800);
+      }, 1000);
+    },
+  });
+}
+
+/* arrive in the tidal lock as it finishes cycling (or stand in it, open) */
+{
+  const arr = takeArrival('routes');
+  eng.camera.position.set(inLock.o.x, inLock.o.y + eng.eye, inLock.o.z);
+  eng.camera.rotation.set(0, arr ? inLock.yaw + arr.yaw : inLock.lookOut, 0, 'YXZ');
+  if (arr) {
+    inLock.setGateInstant(false); inLock.offset(1.6);
+    Snd.hiss();
+    const cr = continueRide();
+    inLock.ride(-1.6, 3.2, () => { inLock.setGate(true); cr.settle(); });
+  }
+}
+if (isDebug()) (window as unknown as { __lp: unknown }).__lp = { camera: eng.camera, COL: eng.COL, kit, hit: (x: number, z: number) => eng.hit(x, z), pumpDoor, eng, IN_X, OUT_X, D, valves, ORDER, course: () => course, drained: () => drained };
+
 /* ---------- overlays ---------- */
 function openChart() {
   eng.setPaused(true);
   Snd.paper();
   const ul = $('marklist'); ul.innerHTML = '';
+  if (LEDGER) {
+    $('chartintro').innerHTML = 'He didn\'t draw the marks — he wrote the <b>names</b>, in the order a shipment passes through their hands. ' +
+      'Each gate carries a mark from the <b>Black Ledger</b> (your journal, J). Match name to mark and open the gates <b>in this order</b>; one wrong wheel and the sea surges back.';
+    ORDER.forEach((sym, idx) => {
+      const c = nameOf(sym)!;
+      const li = document.createElement('li');
+      li.innerHTML = `<b style="font-size:17px;letter-spacing:1px">${idx + 1}. ${c.name.toUpperCase()}</b><span style="display:block;font-size:13px;color:#7d97a2;margin-top:4px">${c.part}</span>`;
+      ul.appendChild(li);
+    });
+    Journal.add('document', 'chart', 2, "Dad's tide chart — the safe channel", 'The sluice gates, by name, in the order a shipment passes through their hands:\n' + ORDER.map((s, i) => `${i + 1}. ${nameOf(s)!.name}`).join('\n') + '\nMatch each name to its ledger mark.');
+    $('chart').style.display = 'flex';
+    return;
+  }
   ORDER.forEach((sym, idx) => {
     const li = document.createElement('li');
     const cv = symCanvas(sym, 72, '#7fe3ff', false); cv.style.width = '56px'; cv.style.height = '56px';
@@ -564,11 +730,16 @@ function openChart() {
   $('chart').style.display = 'flex';
 }
 $('chartclose').addEventListener('click', () => { $('chart').style.display = 'none'; eng.setPaused(false); });
-$('next').addEventListener('click', () => { window.location.href = 'evidence.html?t0=' + timerStart(); });
+$('next').textContent = 'Find the pump-room door \u2192';
+$('next').addEventListener('click', () => {
+  $('win').style.display = 'none'; eng.setPaused(false);
+  say('Far across the cave, metal screams — the dogs on the PUMP-ROOM door have swung free.\nNorth wall, past the chest.', 5200);
+});
 
 /* ---------- animation ---------- */
 let waterY = WATER_HI;
 eng.run((dt, t) => {
+  kit.update(dt, t);
   const pos = water.geometry.attributes['position'] as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const bx = basePos.getX(i), by = basePos.getY(i);

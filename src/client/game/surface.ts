@@ -2,10 +2,15 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
-import { startTimer, mountTimer, timerStart } from './timer';
+import { startTimer, mountTimer } from './timer';
 import { mountQuit } from './quit';
 import { armFallback } from './fallback';
 import { Snd } from './audio';
+import { Perspective } from './perspective';
+import { Passage, handoff, chapter, isDebug } from './passage';
+import { plaster, woodPlank } from './textures';
+import { Journal } from './journal';
+import { Q, TAPES } from './story';
 
 /* ===========================================================================
  * THE LIGHTHOUSE PROTOCOL — Surface
@@ -34,7 +39,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 12000);
 camera.position.set(0, EYE, 44); // spawn clear of the pier-end collider at z>=45.6 (was 46 — stuck inside it)
 const controls = new PointerLockControls(camera, renderer.domElement);
-// drag-look fallback for hosts that deny pointer lock (e.g. Reddit webview)
+const view = new Perspective({ scene, player: camera, eye: EYE - PIER_Y });
+// drag-look fallback for hosts that deny pointer lock (e.g. sandboxed iframes)
 const fb = armFallback({
   camera,
   dom: renderer.domElement,
@@ -174,7 +180,11 @@ const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 3.1, towerH, 40, 1,
 tower.position.y = towerH / 2;
 tower.castShadow = true;
 lh.add(tower);
-COL.push({ minX: -3.4, maxX: 3.4, minZ: -1.6, maxZ: 5.6 });
+// the tower base is now HOLLOW: a keeper's vestibule (x ±2, z 0..4) reached
+// through a doorway channel (x ±0.8) — everything else stays solid
+COL.push({ minX: -3.4, maxX: -2.0, minZ: -1.6, maxZ: 5.6 }, { minX: 2.0, maxX: 3.4, minZ: -1.6, maxZ: 5.6 },
+  { minX: -2.0, maxX: 2.0, minZ: -1.6, maxZ: 0.0 },
+  { minX: -2.0, maxX: -0.8, minZ: 4.0, maxZ: 5.6 }, { minX: 0.8, maxX: 2.0, minZ: 4.0, maxZ: 5.6 });
 // lit + dark windows down the shaft
 for (let i = 0; i < 4; i++) {
   const y = 4 + i * 3.4;
@@ -247,7 +257,80 @@ lh.add(door);
 const doorArch = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.14, 10, 20, Math.PI), concrete);
 doorArch.position.set(0, 2.3, 3.02);
 lh.add(doorArch);
-const doorPos = new THREE.Vector3(0, EYE, 5.4);
+door.visible = false;   // replaced by the working door below
+
+/* ---------- inside the lighthouse: keeper's vestibule + the hidden service lift ----------
+ * Pier ─▶ [oak door] ─▶ vestibule (collapsed stair, keeper's desk) ─▶ cage lift ─▶ B1
+ * The lift really descends; the next page (archive) continues the same ride. */
+const kit = new Passage({ scene, COL, player: camera, eye: EYE - PIER_Y, lightScale: 2.6, record: 0 }, PIER_Y);
+Journal.mount();
+const FL = PIER_Y + 0.005, CEIL = PIER_Y + 3.0;
+const inWall = new THREE.MeshStandardMaterial({ map: plaster('#7d7466'), roughness: 0.95 });
+const inFloor = new THREE.MeshStandardMaterial({ map: woodPlank('#5b4a36'), roughness: 0.85 });
+{
+  // doorway channel through the tower wall
+  kit.box(-1.0, 4.0, -0.8, 5.35, FL, PIER_Y + 2.45, towerMat); kit.box(0.8, 4.0, 1.0, 5.35, FL, PIER_Y + 2.45, towerMat);
+  kit.ceiling(-1.0, 4.0, 1.0, 5.35, PIER_Y + 2.45, towerMat);
+  kit.floor(-0.8, 4.0, 0.8, 5.4, FL, inFloor);
+  // vestibule shell
+  kit.box(-2.25, -0.25, 2.25, 0, FL, CEIL, inWall);                       // back
+  kit.box(-2.25, 0, -2.0, 4.25, FL, CEIL, inWall); kit.box(2.0, 0, 2.25, 4.25, FL, CEIL, inWall);
+  kit.box(-2.0, 4.0, -1.0, 4.25, FL, CEIL, inWall); kit.box(1.0, 4.0, 2.0, 4.25, FL, CEIL, inWall);
+  kit.box(-1.0, 4.0, 1.0, 4.25, PIER_Y + 2.45, CEIL, inWall);            // lintel
+  kit.ceiling(-2.25, -0.25, 2.25, 4.25, CEIL, inWall);
+  kit.floor(-2.0, 2.52, 2.0, 4.0, FL, inFloor);                           // in front of the lift shaft
+  kit.floor(-2.0, 0, -1.42, 2.52, FL, inFloor); kit.floor(1.42, 0, 2.0, 2.52, FL, inFloor);
+  COL.push({ minX: -2.0, maxX: -1.12, minZ: 0, maxZ: 2.52 }, { minX: 1.12, maxX: 2.0, minZ: 0, maxZ: 2.52 });
+  // collapsed spiral stair (left) — rubble blocks the way up
+  for (let i = 0; i < 6; i++) {
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.32), iron);
+    tread.position.set(-1.62, FL + 0.25 + i * 0.42, 3.75 - i * 0.2); tread.rotation.y = i * 0.32 - 0.3;
+    tread.rotation.z = i > 3 ? 0.35 : 0; kit.add(tread);
+  }
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, CEIL - FL), iron); post.position.set(-1.85, (FL + CEIL) / 2, 3.2); kit.add(post);
+  kit.debris(-1.55, 3.3, FL, 22, 0.42, concrete);
+  COL.push({ minX: -2.0, maxX: -1.15, minZ: 2.6, maxZ: 4.0 });
+  kit.sign(-1.99, PIER_Y + 1.55, 3.2, Math.PI / 2, 0.8, 0.5, ['STAIR UNSAFE', 'LANTERN ROOM CLOSED'], 'warn');
+  // keeper's desk + the last log entry (right)
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 1.0), inFloor); desk.position.set(1.6, FL + 0.78, 3.2); kit.add(desk);
+  for (const [dx, dz] of [[-0.32, -0.45], [0.32, -0.45], [-0.32, 0.45], [0.32, 0.45]] as const) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.78, 0.05), iron); leg.position.set(1.6 + dx, FL + 0.39, 3.2 + dz); kit.add(leg);
+  }
+  COL.push({ minX: 1.15, maxX: 2.0, minZ: 2.65, maxZ: 3.75 });
+  kit.recorder(1.7, FL + 0.81, 2.85, TAPES.pier.id, TAPES.pier.title, TAPES.pier.lines,
+    () => Journal.objective('Ride the service lift down to the records level. Recover RECORD 1 — The Names.'));
+  kit.note(1.55, FL + 0.81, 3.5, "Keeper's log — last entry",
+    '"The service lift still runs to the records level. They think nobody remembers it.\nIf I don\'t come back up: find the names first. The rest follows the tide."');
+  const coat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.0, 0.1), new THREE.MeshStandardMaterial({ color: 0x2a3540, roughness: 0.9 }));
+  coat.position.set(1.95, FL + 1.35, 1.9); coat.rotation.y = -Math.PI / 2; kit.add(coat);
+  kit.lamp(1.7, PIER_Y + 2.45, 3.95, { kind: 'lantern', color: 0xffb460, intensity: 1.6, dist: 8, flicker: 0.15 });
+  kit.lamp(0, CEIL - 0.25, 3.2, { kind: 'bulb', color: 0xffd8a0, intensity: 1.4, dist: 8 });
+  kit.sign(0, PIER_Y + 2.75, 2.53, 0, 1.3, 0.32, ['SERVICE LIFT — B1 RECORDS'], 'info');
+}
+kit.atmosphere({ minX: -2.0, maxX: 2.0, minZ: 0, maxZ: 4.6 }, 0x140e0a, 0.035);
+const lift = kit.lift({ x: 0, z: 1.1, y: FL, w: 2.0, d: 2.0, open: '+z', below: 16, above: 0, style: 'cage', name: 'service lift' });
+const entry = kit.door({ x: 0, z: 5.05, along: 'x', width: 1.5, height: 2.35, y: PIER_Y, style: 'wood', name: 'lighthouse door' });
+let toldInside = false;
+let departed = false;
+kit.interact({
+  x: 0, z: 1.1, r: 0.65,
+  label: () => (departed ? null : '[E]  Pull the lift lever — descend'),
+  onE: () => {
+    if (departed) return;
+    departed = true; descending = true;
+    lift.setGate(false);
+    window.setTimeout(() => {
+      lift.ride(-15, 7.5);
+      chapter('HIDDEN ELEVATOR · DESCENDING', 'Record 1 — The Names', 4200);
+      window.setTimeout(() => { water.visible = false; }, 900);          // inside the shaft now
+      window.setTimeout(() => {
+        const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+        handoff('archive', e.y - lift.yaw);
+      }, 4300);
+    }, 1000);
+  },
+});
+if (isDebug()) (window as unknown as { __lp: unknown }).__lp = { camera, COL, kit, hit: (x: number, z: number) => hit(x, z) };
 
 /* ---------- score: the pier theme (music + waves/wind/foghorn texture) ---------- */
 let audioStarted = false;
@@ -265,7 +348,7 @@ const keys: Record<string, boolean> = {};
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (MOVE_KEYS.has(e.code)) e.preventDefault(); // stop arrow keys scrolling the page
-  if (e.code === 'KeyE' && atDoor && !descending) descend();
+  if (e.code === 'KeyE' && !descending) kit.use();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 const fwd = new THREE.Vector3(), rt = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -281,6 +364,12 @@ function requestLock() {
     let fresh = true;
     try { fresh = !sessionStorage.getItem('lp_progress'); } catch { /* ignore */ }
     startTimer(fresh);
+    if (fresh) Journal.reset();
+    // the case as you arrive: what you know, what you don't
+    Journal.add('clue', 'clue:message', 0, 'The message', 'Five words, sent to you last night: "I failed. Finish what I started."\nAnd coordinates — to this lighthouse.', true);
+    Journal.add('clue', 'clue:storm', 0, 'The official story', 'Twenty years ago Captain Daniel Hayes — your father — took the cutter HALCYON into a storm. The boat was found. He never was. Lost at sea, no body recovered.', true);
+    Journal.ask('storm', Q.storm); Journal.ask('message', Q.message);
+    Journal.objective('Walk the pier to the lighthouse. Find a way inside.');
   }
   mountTimer();
   mountQuit();   // once the run begins, the player can always bail out
@@ -312,15 +401,7 @@ document.addEventListener('pointerlockerror', () => {
 });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
-let atDoor = false;
 let descending = false;
-function descend() {
-  descending = true;
-  controls.unlock();
-  $('prompt').style.display = 'none';
-  $('transition').style.display = 'flex';
-  setTimeout(() => { window.location.href = 'archive.html?t0=' + timerStart(); }, 2800);
-}
 
 /* ---------- loop ---------- */
 const clock = new THREE.Clock();
@@ -343,13 +424,16 @@ function loop() {
       if (!hit(nx, camera.position.z)) camera.position.x = nx;
       if (!hit(camera.position.x, nz)) camera.position.z = nz;
     }
-    camera.position.y = EYE;
-    atDoor = camera.position.distanceTo(doorPos) < 3.2;
+    camera.position.y = (EYE - PIER_Y) + kit.ground.at(camera.position.x, camera.position.z);
+    const near = kit.proximity(camera.position);
     const p = $('prompt');
-    if (atDoor) { p.style.display = 'block'; p.textContent = '[E]  Enter the lighthouse — the hidden elevator'; }
+    const label = near?.label();
+    if (label) { p.style.display = 'block'; p.textContent = label; }
     else p.style.display = 'none';
-  }
-  renderer.render(scene, camera);
+  } else if (descending) $('prompt').style.display = 'none';
+  kit.update(dt, t);
+  if (!toldInside && entry.isOpen && camera.position.z < 4.2) { toldInside = true; Journal.objective('Search the keeper\'s room. Someone left a recorder on the desk.'); }
+  renderer.render(scene, view.update(dt));
   requestAnimationFrame(loop);
 }
 loop();

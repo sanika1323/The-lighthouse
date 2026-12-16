@@ -6,13 +6,23 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
-import { plaster, mapSheet, rug, cardboard, signTex, concreteWall, concreteFloor } from './textures';
+import { plaster, mapSheet, rug, cardboard, signTex, concreteWall, concreteFloor, proceduralRoughConcrete } from './textures';
 import { genMaze, pickFar } from './maze';
 import { genPuzzle } from './puzzle';
 import { mountTimer } from './timer';
 import { mountQuit } from './quit';
 import { armFallback } from './fallback';
 import { Snd } from './audio';
+import { Perspective } from './perspective';
+import { isDebug } from './passage';
+import { Journal, playTape } from './journal';
+import { Q, TAPES, NETWORK, INSIDER, MARK_LABEL, ledgerMarks, ledgerText } from './story';
+
+/* the case journal: Record 1 deals the ledger marks the tide room reads back */
+Journal.mount();
+const MARKS = ledgerMarks(); Journal.setFact('marks', MARKS);
+Journal.ask('who', Q.who);
+Journal.objective('Find the one evidence cupboard in the archive that still answers. Recover RECORD 1 — The Names.', true);
 
 /* ===========================================================================
  * THE LIGHTHOUSE PROTOCOL — Record 1: The Names  ·  "The Archive"
@@ -30,8 +40,8 @@ const ri = (n: number) => (Math.random() * n) | 0;
 const rf = (a: number, b: number) => a + Math.random() * (b - a);
 
 /* ---------- maze layout ---------- */
-const GRID = 8, CELL = 5, HALF = (GRID * CELL) / 2, H = 4.2;
-const SPAWN: [number, number] = [4, 7];
+const GRID = 6, CELL = 3.8, HALF = (GRID * CELL) / 2, H = 3.8; // compact archive: 22.8 x 22.8 units
+const SPAWN: [number, number] = [2, 5];
 const maze = genMaze(GRID, SPAWN);
 const cxOf = (i: number) => -HALF + (i + 0.5) * CELL;
 const czOf = (j: number) => -HALF + (j + 0.5) * CELL;
@@ -60,17 +70,18 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 2.0;
+renderer.toneMappingExposure = 1.5;
 renderer.debug.checkShaderErrors = false;
 $('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8f8c85); 
-scene.fog = new THREE.FogExp2(0x8f8c85, 0.0042); 
+scene.background = new THREE.Color(0x373632); 
+scene.fog = new THREE.FogExp2(0x373632, 0.012); 
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(cxOf(SPAWN[0]), 1.65, czOf(SPAWN[1]));
 const controls = new PointerLockControls(camera, renderer.domElement);
-// drag-look fallback for hosts that deny pointer lock (e.g. Reddit webview)
+const view = new Perspective({ scene, player: camera, eye: 1.65 });
+// drag-look fallback for hosts that deny pointer lock (e.g. sandboxed iframes)
 const fb = armFallback({
   camera,
   dom: renderer.domElement,
@@ -81,8 +92,9 @@ const fb = armFallback({
 const composer = new EffectComposer(renderer);
 composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 composer.setSize(innerWidth, innerHeight);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.28, 0.35, 0.8));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.1, 0.92));
 const vig = new ShaderPass(VignetteShader);
 vig.uniforms['offset']!.value = 0.95;
 vig.uniforms['darkness']!.value = 0.62;
@@ -90,8 +102,8 @@ composer.addPass(vig);
 composer.addPass(new OutputPass());
 
 /* ---------- lighting: medium-bright, cool industrial + red accents ---------- */
-scene.add(new THREE.HemisphereLight(0xf0f4fb, 0x60656d, 1.9));
-scene.add(new THREE.AmbientLight(0xb6bdc8, 1.5));
+scene.add(new THREE.HemisphereLight(0xd8d5cb, 0x383630, 1.05));
+scene.add(new THREE.AmbientLight(0x8c8980, 0.48));
 const anim: {
   reds: THREE.PointLight[];
   redMats: THREE.MeshStandardMaterial[];
@@ -102,13 +114,23 @@ const anim: {
 } = { reds: [], redMats: [], cams: [], panels: [], terms: [], scanners: [] };
 
 /* ---------- materials & shared geometry ---------- */
-const concrete = new THREE.MeshStandardMaterial({ map: concreteWall('#9a978f'), roughness: 0.95 });
-const floorMat = new THREE.MeshStandardMaterial({ map: concreteFloor('#8d8a84'), roughness: 0.55, metalness: 0.12 });
-const ceilMat = new THREE.MeshStandardMaterial({ map: plaster('#726f68'), roughness: 1 });
+
+const concrete = new THREE.MeshStandardMaterial({
+  map: proceduralRoughConcrete('#969187', 512, 2, 2),
+  roughness: 0.98
+});
+
+const floorMat = new THREE.MeshStandardMaterial({
+  map: proceduralRoughConcrete('#969187', 512, 4, 4),
+  roughness: 0.96,
+  metalness: 0.02
+});
+
+const ceilMat = new THREE.MeshStandardMaterial({ map: plaster('#625f58'), roughness: 1 });
 const steel = new THREE.MeshStandardMaterial({ color: 0x6b7178, roughness: 0.5, metalness: 0.7 });
 const darkSteel = new THREE.MeshStandardMaterial({ color: 0x32363d, roughness: 0.55, metalness: 0.6 });
-const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x707780, roughness: 0.45, metalness: 0.65 });
-const drawerMat = new THREE.MeshStandardMaterial({ color: 0x7d858f, roughness: 0.4, metalness: 0.7 });
+const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x4c5048, roughness: 0.62, metalness: 0.55 });
+const drawerMat = new THREE.MeshStandardMaterial({ color: 0x62665b, roughness: 0.62, metalness: 0.58 });
 const handleMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.4, metalness: 0.8 });
 const crateMat = new THREE.MeshStandardMaterial({ color: 0x716850, roughness: 0.95 });
 const paperMat = new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 1 });
@@ -144,38 +166,57 @@ COL.push({ minX: -1e3, maxX: 1e3, minZ: -1e3, maxZ: -HALF + 0.05 });
 COL.push({ minX: -1e3, maxX: -HALF + 0.05, minZ: -1e3, maxZ: 1e3 });
 COL.push({ minX: HALF - 0.05, maxX: 1e3, minZ: -1e3, maxZ: 1e3 });
 
-/* ---------- maze walls ---------- */
-for (let i = 1; i < GRID; i++) {
-  for (let j = 0; j < GRID; j++) {
-    if (!maze.v[i]![j]) continue;
-    const m = new THREE.Mesh(vWallGeo, concrete);
-    m.position.set(-HALF + i * CELL, H / 2, czOf(j));
-    scene.add(m);
-    COL.push({ minX: m.position.x - 0.275, maxX: m.position.x + 0.275, minZ: czOf(j) - CELL / 2 - 0.275, maxZ: czOf(j) + CELL / 2 + 0.275 });
-  }
+/* ---------- open archive floor plan ---------- */
+// Deliberately omit randomized interior maze walls. The reference is one connected
+// records room with a central aisle, pillars and storage rows, not a maze of partitions.
+// The procedural maze is retained only to distribute dressing and puzzle cupboards.
+
+/* ---------- structural concrete pillars ---------- */
+const pillarMat = new THREE.MeshStandardMaterial({ map: concreteWall('#77736b'), color: 0xaaa59a, roughness: 0.98 });
+for (const [x,z] of [[-5.7,-4.2],[-5.7,3.8],[0.2,-4.2],[0.2,3.8],[5.6,-4.2],[5.6,3.8]] as const) {
+  
+const pillars = [
+  { x: -5.7, z: -4.2, width: 5.65, depth: 0.82 },
+  { x: -5.7, z:  3.8, width: 1.05, depth: 0.72 },
+  { x:  0.2, z: -4.2, width: 0.78, depth: 0.65 },
+  { x:  0.2, z:  3.8, width: 1.15, depth: 0.90 },
+  { x:  5.6, z: -4.2, width: 0.72, depth: 1.05 },
+  { x:  5.6, z:  3.8, width: 0.92, depth: 0.68 },
+];
+
+for (const p of pillars) {
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(p.width, H, p.depth),
+    pillarMat
+  );
+
+  pillar.position.set(p.x, H / 2, p.z);
+  scene.add(pillar);
+
+  // Register collision bounds for each pillar.
+  COL.push({
+    minX: p.x - p.width / 2,
+    maxX: p.x + p.width / 2,
+    minZ: p.z - p.depth / 2,
+    maxZ: p.z + p.depth / 2,
+  });
 }
-for (let i = 0; i < GRID; i++) {
-  for (let j = 1; j < GRID; j++) {
-    if (!maze.h[i]![j]) continue;
-    const m = new THREE.Mesh(hWallGeo, concrete);
-    m.position.set(cxOf(i), H / 2, -HALF + j * CELL);
-    scene.add(m);
-    COL.push({ minX: cxOf(i) - CELL / 2 - 0.275, maxX: cxOf(i) + CELL / 2 + 0.275, minZ: m.position.z - 0.275, maxZ: m.position.z + 0.275 });
-  }
+
+  COL.push({minX:x-0.48,maxX:x+0.48,minZ:z-0.48,maxZ:z+0.48});
 }
 
 /* ---------- ceiling: fluorescent panels + point lights + pipes ---------- */
 for (let i = 0; i < GRID; i++) {
   for (let j = 0; j < GRID; j++) {
     if ((i + j) % 2 !== 0) continue;
-    const pm = new THREE.MeshStandardMaterial({ color: 0xcfd8e4, emissive: 0xdfe9f4, emissiveIntensity: 2.8 });
+    const pm = new THREE.MeshStandardMaterial({ color: 0xcfd8e4, emissive: 0xdfe9f4, emissiveIntensity: 1.8 });
     const p = new THREE.Mesh(panelGeo, pm);
     p.position.set(cxOf(i), H - 0.09, czOf(j));
     p.rotation.y = (i * 7 + j) % 3 === 0 ? Math.PI / 2 : 0;
     scene.add(p);
     anim.panels.push(pm);
     if (i % 3 === 1 && j % 3 === 1) {
-      const l = new THREE.PointLight(0xdde8fa, 2.2, 15, 1.5);
+      const l = new THREE.PointLight(0xdde2e6, 1.15, 10, 1.6);
       l.position.set(cxOf(i), H - 0.6, czOf(j));
       scene.add(l);
     }
@@ -183,13 +224,13 @@ for (let i = 0; i < GRID; i++) {
 }
 const pipeMatA = new THREE.MeshStandardMaterial({ color: 0x5a3f34, roughness: 0.6, metalness: 0.5 });
 const pipeMatB = new THREE.MeshStandardMaterial({ color: 0x46505a, roughness: 0.5, metalness: 0.6 });
-for (const [z, mat] of [[-10, pipeMatA], [0, pipeMatB], [10, pipeMatA]] as const) {
+for (const [z, mat] of [[-7.2, pipeMatA], [0, pipeMatB], [7.2, pipeMatA]] as const) {
   const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, HALF * 2), mat);
   p.rotation.z = Math.PI / 2;
   p.position.set(0, H - 0.24, z);
   scene.add(p);
 }
-for (const x of [-7.5, 7.5]) {
+for (const x of [-6.5, 6.5]) {
   const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, HALF * 2), pipeMatB);
   p.rotation.x = Math.PI / 2;
   p.position.set(x, H - 0.38, 0);
@@ -228,12 +269,23 @@ cabCells.forEach(([i, j], idx) => {
   const plate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.2, 0.05), steel);
   plate.position.set(0, 2.5, 0.24);
   g.add(plate);
-  // scanner — identical red on every cupboard, no visual tell
-  const scanMat = new THREE.MeshStandardMaterial({ color: 0x2a0c0c, emissive: 0xff3838, emissiveIntensity: 0.9 });
-  const scan = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.24), scanMat);
-  scan.position.set(0.55, 1.55, 0.33);
-  g.add(scan);
-  anim.scanners.push(scanMat);
+  // Neutral scanner: no red glow or visual indication of the active puzzle.
+const scanMat = new THREE.MeshStandardMaterial({
+  color: 0x55564f,
+  roughness: 0.85,
+  metalness: 0.2,
+  emissive: 0x000000,
+  emissiveIntensity: 0
+});
+
+const scan = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.18, 0.24),
+  scanMat
+);
+
+scan.position.set(0.55, 1.55, 0.33);
+g.add(scan);
+anim.scanners.push(scanMat);
   const pad = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.04), darkSteel);
   pad.position.set(0.55, 1.53, 0.3);
   g.add(pad);
@@ -353,11 +405,11 @@ for (let i = 0; i < GRID; i++) {
     for (const d of [0, 1, 2, 3] as Dir[]) {
       if (!dirClosed(i, j, d)) continue;
       const r = Math.random();
-      if (r < 0.2 && nBanks < 24) { filingBank(i, j, d); nBanks++; }
-      else if (r < 0.3 && nTerms < 8) { terminal(i, j, d); nTerms++; }
+      if (r < 0.16 && nBanks < 12) { filingBank(i, j, d); nBanks++; }
+      else if (r < 0.24 && nTerms < 4) { terminal(i, j, d); nTerms++; }
     }
     for (const [dx, dz, dA, dB] of [[-1, -1, 0, 2], [-1, 1, 0, 3], [1, -1, 1, 2], [1, 1, 1, 3]] as const) {
-      if (nCrates < 12 && Math.random() < 0.1 && dirClosed(i, j, dA as Dir) && dirClosed(i, j, dB as Dir)) {
+      if (nCrates < 7 && Math.random() < 0.07 && dirClosed(i, j, dA as Dir) && dirClosed(i, j, dB as Dir)) {
         crates(i, j, dx, dz);
         nCrates++;
       }
@@ -365,13 +417,13 @@ for (let i = 0; i < GRID; i++) {
   }
 }
 let nBeacons = 0, nCams = 0;
-while (nBeacons < 7) {
+while (nBeacons < 4) {
   const i = ri(GRID), j = ri(GRID);
   if (isSpawnCell(i, j)) continue;
   const closed = ([0, 1, 2, 3] as Dir[]).filter((d) => dirClosed(i, j, d));
   if (closed.length) { beacon(i, j, closed[ri(closed.length)]!); nBeacons++; }
 }
-while (nCams < 5) {
+while (nCams < 4) {
   const i = ri(GRID), j = ri(GRID);
   if (isSpawnCell(i, j)) continue;
   const closed = ([0, 1, 2, 3] as Dir[]).filter((d) => dirClosed(i, j, d));
@@ -462,15 +514,210 @@ while (nCams < 5) {
     scene.add(g);
     COL.push({ minX: x - 0.62, maxX: x + 0.62, minZ: z - 0.42, maxZ: z + 0.42 });
   };
-  const locker = (i: number, j: number, d: Dir) => {
-    const s = wallSpot(i, j, d, 0.35); const g = new THREE.Group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.ry;
-    for (let u = 0; u < 2; u++) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.0, 0.55), oliveMat); body.position.set(-0.28 + u * 0.56, 1.0, 0); g.add(body);
-      for (let r = 0; r < 3; r++) { const vent = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.02), handleMat); vent.position.set(-0.28 + u * 0.56, 1.5 - r * 0.4, 0.29); g.add(vent); }
-      const hn = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.04), handleMat); hn.position.set(-0.28 + u * 0.56 + 0.16, 1.0, 0.3); g.add(hn);
+  
+const lockerBank = (
+  x: number,
+  z: number,
+  rotationY: number,
+  columns = 8
+) => {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotationY;
+
+  const width = 0.68;
+  const height = 2.35;
+  const depth = 0.62;
+  const rows = 4;
+
+  
+const bodyMat = new THREE.MeshStandardMaterial({
+  color: 0x41443b,
+  roughness: 0.38,
+  metalness: 0.85
+});
+
+const doorMat = new THREE.MeshStandardMaterial({
+  color: 0x505248,
+  roughness: 0.3,
+  metalness: 0.9
+});
+
+const edgeMat = new THREE.MeshStandardMaterial({
+  color: 0x292c26,
+  roughness: 0.42,
+  metalness: 0.8
+});
+
+  const labelMat = new THREE.MeshStandardMaterial({
+    color: 0x777366,
+    roughness: 0.7,
+    metalness: 0.35
+  });
+
+  const handleMatLocal = new THREE.MeshStandardMaterial({
+  color: 0x99998d,
+  roughness: 0.22,
+  metalness: 0.95
+});
+
+  const totalWidth = columns * width;
+
+  // Continuous cabinet backing and top/bottom rails.
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(totalWidth, height, depth),
+    bodyMat
+  );
+  body.position.set(0, height / 2, 0);
+  g.add(body);
+
+  for (let c = 0; c < columns; c++) {
+    const doorX = -totalWidth / 2 + width * (c + 0.5);
+
+    for (let r = 0; r < rows; r++) {
+      const doorH = height / rows - 0.035;
+      const doorY = 0.025 + r * (height / rows) + doorH / 2;
+
+
+      // Raised door panel.
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(width - 0.045, doorH, 0.035),
+        doorMat
+      );
+
+      // Add this immediately after the door is created.
+const highlight = new THREE.Mesh(
+  new THREE.BoxGeometry(0.012, doorH * 0.82, 0.008),
+  new THREE.MeshStandardMaterial({
+    color: 0x858578,
+    roughness: 0.28,
+    metalness: 0.85
+  })
+);
+
+highlight.position.set(
+  doorX - width * 0.36,
+  doorY,
+  depth / 2 + 0.065
+);
+
+g.add(highlight);
+      door.position.set(doorX, doorY, depth / 2 + 0.018);
+      g.add(door);
+
+      // Narrow inset border around each door.
+      const borderZ = depth / 2 + 0.04;
+      const doorW = width - 0.075;
+
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(0.018, doorH - 0.035, 0.012),
+          edgeMat
+        );
+        rail.position.set(
+          doorX + side * (doorW / 2),
+          doorY,
+          borderZ
+        );
+        g.add(rail);
+      }
+
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(doorW, 0.018, 0.012),
+          edgeMat
+        );
+        rail.position.set(
+          doorX,
+          doorY + side * (doorH / 2 - 0.018),
+          borderZ
+        );
+        g.add(rail);
+      }
+
+      // Small metal label holder near the top of each door.
+      const label = new THREE.Mesh(
+        new THREE.BoxGeometry(0.17, 0.075, 0.018),
+        labelMat
+      );
+      label.position.set(
+        doorX - 0.055,
+        doorY + doorH * 0.25,
+        depth / 2 + 0.055
+      );
+      g.add(label);
+
+      // Vertical pull handle and latch.
+      const handle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.035, 0.13, 0.035),
+        handleMatLocal
+      );
+      handle.position.set(
+        doorX + width * 0.25,
+        doorY,
+        depth / 2 + 0.075
+      );
+      g.add(handle);
+
+      const latch = new THREE.Mesh(
+        new THREE.BoxGeometry(0.075, 0.035, 0.025),
+        edgeMat
+      );
+      latch.position.set(
+        doorX + width * 0.25,
+        doorY - 0.09,
+        depth / 2 + 0.065
+      );
+      g.add(latch);
+
+      // Two small hinges on the left edge.
+      for (const hingeY of [doorY - doorH * 0.32, doorY + doorH * 0.32]) {
+        const hinge = new THREE.Mesh(
+          new THREE.BoxGeometry(0.035, 0.075, 0.025),
+          handleMatLocal
+        );
+        hinge.position.set(
+          doorX - width * 0.43,
+          hingeY,
+          depth / 2 + 0.055
+        );
+        g.add(hinge);
+      }
     }
-    scene.add(g); collideAt(s.x, s.z, d, 0.6, 0.34);
-  };
+  }
+
+  // Vertical dividers between locker columns.
+  for (let c = 0; c <= columns; c++) {
+    const divider = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, height + 0.04, depth + 0.035),
+      edgeMat
+    );
+    divider.position.set(
+      -totalWidth / 2 + c * width,
+      height / 2,
+      0
+    );
+    g.add(divider);
+  }
+
+  scene.add(g);
+
+  // Conservative collision bounds for the entire bank.
+  const halfW = totalWidth / 2;
+  const halfD = depth / 2 + 0.12;
+  const cos = Math.abs(Math.cos(rotationY));
+  const sin = Math.abs(Math.sin(rotationY));
+  const extentX = halfW * cos + halfD * sin;
+  const extentZ = halfW * sin + halfD * cos;
+
+  COL.push({
+    minX: x - extentX,
+    maxX: x + extentX,
+    minZ: z - extentZ,
+    maxZ: z + extentZ
+  });
+};
+
   const extinguisher = (i: number, j: number, d: Dir) => {
     const s = wallSpot(i, j, d, 0.28); const g = new THREE.Group(); g.position.set(s.x, 0.95, s.z); g.rotation.y = s.ry;
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.5, 14), redMat); g.add(body);
@@ -478,18 +725,31 @@ while (nCams < 5) {
     scene.add(g);
   };
 
-  let boxes = 0, carts = 0, lockers = 0, exts = 0, rugs = 0;
+  let boxes = 0, carts = 0, exts = 0, rugs = 0;
   for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) {
     if (isSpawnCell(i, j) || isCabCell(i, j)) continue;
     const closed = ([0, 1, 2, 3] as Dir[]).filter((d) => dirClosed(i, j, d));
     const openN = 4 - closed.length;
     const r = Math.random();
-    if (lockers < 10 && closed.length && r < 0.12) { locker(i, j, closed[ri(closed.length)]!); lockers++; }
-    else if (boxes < 26 && closed.length && r < 0.34) { const s = wallSpot(i, j, closed[ri(closed.length)]!, 0.55); boxStack(s.x, s.z, s.ry); boxes++; }
-    else if (exts < 6 && closed.length && r < 0.40) { extinguisher(i, j, closed[ri(closed.length)]!); exts++; }
-    if (carts < 6 && openN >= 2 && Math.random() < 0.14) { cart(cxOf(i) + rf(-0.6, 0.6), czOf(j) + rf(-0.6, 0.6), rf(0, 6)); carts++; }
-    if (rugs < 6 && openN >= 2 && Math.random() < 0.12) { const rm = new THREE.Mesh(new THREE.PlaneGeometry(rf(2, 3), rf(1.4, 2)), rugMat); rm.rotation.x = -Math.PI / 2; rm.rotation.z = rf(0, 6); rm.position.set(cxOf(i), 0.011, czOf(j)); scene.add(rm); rugs++; }
+    if (boxes < 14 && closed.length && r < 0.30) { const s = wallSpot(i, j, closed[ri(closed.length)]!, 0.55); boxStack(s.x, s.z, s.ry); boxes++; }
+    else if (exts < 3 && closed.length && r < 0.36) { extinguisher(i, j, closed[ri(closed.length)]!); exts++; }
+    if (carts < 3 && openN >= 2 && Math.random() < 0.09) { cart(cxOf(i) + rf(-0.6, 0.6), czOf(j) + rf(-0.6, 0.6), rf(0, 6)); carts++; }
+    if (rugs < 2 && openN >= 2 && Math.random() < 0.06) { const rm = new THREE.Mesh(new THREE.PlaneGeometry(rf(2, 3), rf(1.4, 2)), rugMat); rm.rotation.x = -Math.PI / 2; rm.rotation.z = rf(0, 6); rm.position.set(cxOf(i), 0.011, czOf(j)); scene.add(rm); rugs++; }
   }
+
+  // Fixed industrial archive locker banks.
+// The room boundary is at +/- HALF (11.4 units).
+// Front faces point toward the center of the room.
+
+const lockerWall = HALF - 0.45;
+
+// North wall: two banks with a central gap.
+lockerBank(-5.5, -lockerWall, 0, 8);
+lockerBank( 5.5, -lockerWall, 0, 8);
+
+// Side walls: banks face inward, leaving the middle floor open.
+lockerBank(-lockerWall, 0, Math.PI / 2, 8);
+lockerBank( lockerWall, 0, -Math.PI / 2, 8);
 
   // wall signage on the boundary walls (inner faces)
   const signMesh = (kind: string, x: number, y: number, z: number, ry: number, wq: number, hq: number) => {
@@ -502,10 +762,10 @@ while (nCams < 5) {
   signMesh('protocol', cxOf(2) + 1.9, 1.95, HALF - 0.32, Math.PI, 1.5, 1.1);
   signMesh('evidence', HALF - 0.32, 2.55, czOf(3), -Math.PI / 2, 1.7, 0.7);
   signMesh('a2', -HALF + 0.32, 2.4, czOf(5), Math.PI / 2, 1.0, 0.8);
-  signMesh('a2', cxOf(6), 2.4, -HALF + 0.32, 0, 1.0, 0.8);
+  signMesh('a2', cxOf(4), 2.4, -HALF + 0.32, 0, 1.0, 0.8);
 
   // exposed conduit bundles just under the ceiling
-  for (const z of [-14, -5, 5, 14]) for (let b = 0; b < 3; b++) {
+  for (const z of [-8, -3, 3, 8]) for (let b = 0; b < 3; b++) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, HALF * 2), conduitMat);
     p.rotation.z = Math.PI / 2; p.position.set(0, H - 0.16 - b * 0.09, z + b * 0.06); scene.add(p);
   }
@@ -573,7 +833,10 @@ const DOSSIER: Record<string, string> = {
 };
 function examine(c: (typeof cupboards)[number]) {
   if (c.active) openPuzzle();
-  else { Snd.paper(); banner(`CABINET ${c.name} — SCANNER PURGED\n${DOSSIER[c.name] ?? 'File stripped.'}\nThe record's gone, but the name — and what they did — stays with you.`); }
+  else {
+    Snd.paper(); banner(`CABINET ${c.name} — SCANNER PURGED\n${DOSSIER[c.name] ?? 'File stripped.'}\nThe record's gone, but the name — and what they did — stays with you.`);
+    Journal.add('clue', 'cab:' + c.name, 1, `Purged cabinet — ${c.name}`, DOSSIER[c.name] ?? 'File stripped.');
+  }
 }
 
 function openPuzzle() {
@@ -590,7 +853,18 @@ $('submit').addEventListener('click', solve);
 $('answer').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).code === 'Enter') solve(); });
 function solve() {
   const v = (($('answer') as HTMLInputElement).value || '').trim();
-  if (v === CODE) { Snd.record(); $('puzzle').style.display = 'none'; $('win').style.display = 'flex'; paused = true; }
+  if (v === CODE) {
+    Snd.record(); $('puzzle').style.display = 'none'; $('win').style.display = 'flex'; paused = true;
+    // the classified record: every name, every role — and the four marks
+    const ul = $('ledgernames'); ul.innerHTML = '';
+    for (const c of NETWORK) { const li = document.createElement('li'); li.innerHTML = `${c.name} — ${c.role} <b style="color:#e6c15a">· ${MARK_LABEL[MARKS[c.key]!]}</b>`; ul.appendChild(li); }
+    { const li = document.createElement('li'); li.innerHTML = `${INSIDER.name} — ${INSIDER.role} <b style="color:#ff8a8a">· no mark</b>`; ul.appendChild(li); }
+    Journal.add('evidence', 'rec1', 1, 'RECORD 1 · The Black Ledger (classified)', ledgerText(MARKS));
+    Journal.secure(1);
+    Journal.answer('who', 'Delacroix, Hale, Vöros, Okonkwo — and Cmdr. L. Reyes of Dad\'s own Coast Guard. (Black Ledger)');
+    Journal.ask('how', Q.how); Journal.ask('inside', Q.inside);
+    Journal.objective('Descend to the sea caves — RECORD 2, The Routes. The ledger marks are cut into the sluice gates there.');
+  }
   else {
     Snd.fail();
     $('feedback').textContent = 'ACCESS DENIED — the digits do not fit the clues. Re-check.';
@@ -602,8 +876,15 @@ function solve() {
 /* ---------- pointer lock (guarded; diagnostics if the browser denies it) ---------- */
 let lockPending = false;
 let audioOn = false;
+let tapePlayed = false;
 function requestLock() {
   Snd.init();
+  // Dad's field log is running on the investigator's desk when you walk in
+  if (!tapePlayed) {
+    tapePlayed = true;
+    window.setTimeout(() => playTape(TAPES.archive.id, 1, TAPES.archive.title, TAPES.archive.lines), 1500);
+    Journal.add('clue', 'clue:marks', 1, 'Four marks, one exception', 'Dad marked four names in the ledger — anchor, wave, shell, star — the same marks cut into the sluice gates of the tide room. The fifth name has no mark: "He wears the same uniform I do."', true);
+  }
   if (!audioOn && Snd.ready) { audioOn = true; Snd.theme('archive'); }
   if (fb.state.active) { fb.enter(); return; }   // pointer lock is denied here
   if (lockPending || controls.isLocked) return;
@@ -676,9 +957,11 @@ function loop() {
     const burst = Math.sin(t * 9 + i * 7) > 0.92 ? 1.3 : 0;
     m.emissiveIntensity = 0.12 + Math.abs(Math.sin(t * 2.2 + i)) * 0.35 + burst;
   });
+  renderPass.camera = view.update(dt);
   composer.render(dt);
   requestAnimationFrame(loop);
 }
 loop();
 mountTimer();
 mountQuit();
+if (isDebug()) (window as unknown as { __lp: unknown }).__lp = { camera, COL, hit, cupboards, CODE };

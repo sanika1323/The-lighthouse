@@ -69,14 +69,16 @@
   <div id="app"></div><div id="crosshair"></div><div id="prompt"></div><div id="banner"></div><div id="seq"></div>
   <div id="start" class="overlay"><div class="panel" style="text-align:center">
     <div class="kick">RECORD 2 — THE ROUTES</div><h1>The Sea Caves</h1>
-    <p>Cold water floods the smugglers' harbour. Your father hid the shipping charts behind the sluice — you'll have to drain it.
-      Four symbol-marked gates hide in <b>hollows of the cave wall</b>, their warning lamps nearly dead: watch for a faint red ember
-      in the rock. Read his chart, then open the gates <b>in its order</b>.</p>
+    <p><b>Why you're here:</b> the ledger named the network — now find how they moved their cargo. This flooded smugglers' harbour
+      is where the MARIS NOVA unloads. Your father hid the shipping charts behind the sluice — you'll have to drain it.
+      Four marked gates hide in <b>hollows of the cave wall</b> (watch for a faint red ember). His chart lists the gates by
+      <b>the names from the Black Ledger</b> — match each name to its mark.</p>
+    <p class="hint" style="color:#e6c15a">J — open the case journal: clues, evidence, open questions.</p>
     <p class="hint">Arrow keys / WASD move · mouse look · E open a gate / read the chart · Esc release</p>
     <p style="margin-top:16px;color:#4fd0e6;letter-spacing:2px">▶ CLICK TO ENTER (sound on)</p></div></div>
   <div id="chart" class="overlay"><div class="panel">
     <div class="kick">FATHER'S CHART · THE SAFE CHANNEL</div><h2>Open the gates in this order</h2>
-    <p>Four sluice gates hold the water back, each marked with a symbol. They're set back into hollows of the rock —
+    <p id="chartintro">Four sluice gates hold the water back, each marked with a symbol. They're set back into hollows of the rock —
       hunt for the <b>dying red ember</b> beside each wheel. Open them <b>in the order below</b>; one wrong wheel and the sea
       surges back and resets them all.</p>
     <ul class="marks" id="marklist"></ul>
@@ -96,8 +98,9 @@
     <div class="kick" style="color:#4dff9b">SLUICE DRAINED · VAULT OPEN</div>
     <div class="pips"><span class="pip done"></span><span class="pip new"></span><span class="pip"></span><span class="pip"></span></div>
     <h2>The Sea Charts — Record 2: The Routes</h2>
-    <p>Rolled oilcloth maps: night crossings, transfer points, a chain of coves that never appears on any harbour register.
-      A grease-pencil line runs the length of the coast — the channel bearing marked <span class="frag">4</span>.</p>
+    <p>Rolled oilcloth maps: the MARIS NOVA's night crossings on the <b>2nd</b> of every month, a chain of coves that never appears on
+      any harbour register — and every route ending here, where the pumps lift the cargo into <b>Pump Station 3</b> and the
+      <b>Operations Wing</b> above. In the margin, in his hand: <i>"Ask who kept the patrols away."</i></p>
     <p class="quote">"Someone powerful was protecting them." — Daniel Hayes</p>
     <p class="hint">Record 2 secured. Two more to go.</p>
     <button id="next">Follow the flooded tunnel →</button></div></div>

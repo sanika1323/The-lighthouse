@@ -1,6 +1,6 @@
 /* ===========================================================================
  * Drag-look fallback — for environments that DENY pointer lock (embedded
- * webviews such as Reddit posts, sandboxed iframes, some kiosk browsers).
+ * embedded webviews, sandboxed iframes, some kiosk browsers).
  *
  * Arm it once per page. The moment any pointer-lock request errors, the page
  * flips into drag-look mode: the start overlay works exactly as before, but

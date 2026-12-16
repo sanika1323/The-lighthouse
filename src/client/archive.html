@@ -58,8 +58,10 @@
   <div id="app"></div><div id="crosshair"></div><div id="prompt"></div><div id="banner"></div>
   <div id="start" class="overlay"><div class="panel" style="text-align:center">
     <div class="kick">RECORD 1 — THE NAMES</div><h1>The Archive</h1>
-    <p>An abandoned research complex. Four evidence cupboards are sealed somewhere in the maze —
-      every scanner burns the same red. Find them all; only one still answers.</p>
+    <p><b>Why you're here:</b> your father's tape says the names come first. He sealed the <b>Black Ledger</b> — every name in
+      the network — in one of four evidence cupboards somewhere in this maze. Every scanner burns the same red; only one still
+      answers. Its lock obeys rules printed on its screen.</p>
+    <p class="hint" style="color:#e6c15a">J — open the case journal: clues, evidence, open questions.</p>
     <p class="hint">Arrow keys / WASD move · mouse look · E scan · Esc release</p>
     <p style="margin-top:16px;color:#e6c15a;letter-spacing:2px">▶ CLICK TO ENTER (sound on)</p></div></div>
   <div id="puzzle" class="overlay"><div class="panel">
@@ -73,9 +75,9 @@
     <div class="kick" style="color:#4dff9b">CODE ACCEPTED &nbsp; <span class="codebig" id="wincode"></span></div>
     <div class="pips"><span class="pip new"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
     <h2>The Black Ledger — Record 1: The Names</h2>
-    <ul class="names"><li>Senator M. Delacroix — appropriations committee</li><li>Judge R. Hale — blocked three extraditions</li>
+    <ul class="names" id="ledgernames"><li>Senator M. Delacroix — appropriations committee</li><li>Judge R. Hale — blocked three extraditions</li>
       <li>V. Vöros — shipping magnate, 14 shell firms</li><li>Dir. A. Okonkwo — port authority</li><li>Cmdr. L. Reyes — coast guard liaison</li></ul>
-    <p class="quote">"I thought I was hunting smugglers. I was hunting an empire." — Daniel Hayes</p><p class="hint">Record 1 secured.</p>
+    <p class="quote">"I thought I was hunting smugglers. I was hunting an empire." — Daniel Hayes</p><p class="hint" id="ledgerhint">Record 1 secured. Four names carry a mark — the same marks are cut into the sluice gates of the tide room. It's all in your journal.</p>
     <button id="tonext">Descend to the sea caves &#8594;</button></div></div>
   <script type="module" src="./game/main.ts"></script>
 </body></html>

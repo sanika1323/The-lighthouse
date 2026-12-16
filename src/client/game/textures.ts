@@ -294,3 +294,110 @@ export const brick = (): THREE.CanvasTexture =>
       }
     }
   }, [3, 3]);
+
+
+  
+export function proceduralRoughConcrete(
+  baseColor = '#969187',
+  size = 512,
+  repeatX = 2,
+  repeatY = 2
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(size, size);
+
+  // Generate cloudy, irregular concrete color variation.
+  const coarse = Array.from({ length: 64 }, () =>
+    Array.from({ length: 64 }, () => Math.random())
+  );
+
+  const fine = Array.from({ length: 16 }, () =>
+    Array.from({ length: 16 }, () => Math.random())
+  );
+
+  const hex = baseColor.replace('#', '');
+  const baseR = parseInt(hex.slice(0, 2), 16);
+  const baseG = parseInt(hex.slice(2, 4), 16);
+  const baseB = parseInt(hex.slice(4, 6), 16);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+
+      const cx = (x / size) * 63;
+      const cy = (y / size) * 63;
+      const gx = Math.floor(cx);
+      const gy = Math.floor(cy);
+
+      const fx = (x / size) * 15;
+      const fy = (y / size) * 15;
+
+      const coarseNoise = coarse[gy]![gx]!;
+      const fineNoise = fine[Math.floor(fy)]![Math.floor(fx)]!;
+      const grain = (Math.random() - 0.5) * 28;
+
+      // Soft mottling plus fine mineral grain.
+      const variation =
+        (coarseNoise - 0.5) * 34 +
+        (fineNoise - 0.5) * 18 +
+        grain;
+
+      image.data[i] = Math.max(0, Math.min(255, baseR + variation));
+      image.data[i + 1] = Math.max(0, Math.min(255, baseG + variation));
+      image.data[i + 2] = Math.max(0, Math.min(255, baseB + variation));
+      image.data[i + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
+
+  // Draw thin, irregular cracks.
+  for (let n = 0; n < 24; n++) {
+    let x = Math.random() * size;
+    let y = Math.random() * size;
+    const segments = 5 + Math.floor(Math.random() * 15);
+
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+
+    for (let s = 0; s < segments; s++) {
+      x += (Math.random() - 0.5) * 30;
+      y += Math.random() * 15 + 2;
+      ctx.lineTo(x, y);
+    }
+
+    ctx.strokeStyle = `rgba(45, 43, 39, ${0.08 + Math.random() * 0.18})`;
+    ctx.lineWidth = 0.5 + Math.random() * 1.2;
+    ctx.stroke();
+  }
+
+  // Add scattered pores and tiny surface imperfections.
+  for (let n = 0; n < 3500; n++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const radius = Math.random() * 1.4;
+
+    ctx.fillStyle = Math.random() > 0.5
+      ? 'rgba(35, 33, 30, 0.12)'
+      : 'rgba(235, 229, 216, 0.10)';
+
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+
+  return texture;
+}
+

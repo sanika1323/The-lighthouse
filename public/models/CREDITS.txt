@@ -1,0 +1,6 @@
+character.glb — "RobotExpressive"
+Model by Tomás Laulhé (Quaternius), CC0 1.0 (public domain).
+Modifications by Don McCurdy. Source: three.js examples (examples/models/gltf/RobotExpressive).
+
+To use a different character, replace character.glb with any rigged glTF/GLB whose clips are
+named like Idle / Walk(ing) / Run(ning) / Interact|Use|Punch|Wave. Model must face +Z.

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Engine, Progress } from './engine';
 import { concreteWall, concreteFloor } from './textures';
 import { Snd } from './audio';
-import { timerStart } from './timer';
+import { Passage, handoff, chapter, takeArrival, continueRide, say, isDebug } from './passage';
+import { Journal, playTape } from './journal';
+import { Q, TAPES } from './story';
 
 /* ===========================================================================
  * THE LIGHTHOUSE PROTOCOL — Record 3: The Evidence  ·  "The Operations Wing"
@@ -57,10 +59,22 @@ const mkWall = (w: number, x: number, z: number, ry: number) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, H), wallMat);
   m.position.set(x, H / 2, z); m.rotation.y = ry; m.receiveShadow = true; scene.add(m);
 };
-mkWall(W * 2, 0, D, Math.PI); mkWall(W * 2, 0, -D, 0); mkWall(D * 2, -W, 0, Math.PI / 2); mkWall(D * 2, W, 0, -Math.PI / 2);
-eng.addCollider({ minX: -1e3, maxX: 1e3, minZ: D - 0.3, maxZ: 1e3 });
+/* doorways for the connecting routes: the security corridor enters through the
+ * SOUTH wall (x 0.5..2.7); the Operations Wing lift leaves through the WEST wall */
+const SX0 = 0.5, SX1 = 2.7, LZ0 = 3, LZ1 = 5, DOOR_H = 2.8;
+const wallPiece = (w: number, h: number, x: number, y: number, z: number, ry: number) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+  m.position.set(x, y, z); m.rotation.y = ry; m.receiveShadow = true; scene.add(m);
+};
+wallPiece(SX0 + W, H, (SX0 - W) / 2, H / 2, D, Math.PI); wallPiece(W - SX1, H, (SX1 + W) / 2, H / 2, D, Math.PI);
+wallPiece(SX1 - SX0, H - DOOR_H, (SX0 + SX1) / 2, (H + DOOR_H) / 2, D, Math.PI);
+mkWall(W * 2, 0, -D, 0);
+wallPiece(LZ0 + D, H, -W, H / 2, (LZ0 - D) / 2, Math.PI / 2); wallPiece(D - LZ1, H, -W, H / 2, (LZ1 + D) / 2, Math.PI / 2);
+wallPiece(LZ1 - LZ0, H - DOOR_H, -W, (H + DOOR_H) / 2, (LZ0 + LZ1) / 2, Math.PI / 2);
+mkWall(D * 2, W, 0, -Math.PI / 2);
+eng.addCollider({ minX: -W - 0.6, maxX: SX0, minZ: D - 0.3, maxZ: D + 0.3 }); eng.addCollider({ minX: SX1, maxX: W + 0.6, minZ: D - 0.3, maxZ: D + 0.3 });
 eng.addCollider({ minX: -1e3, maxX: 1e3, minZ: -1e3, maxZ: -D + 0.3 });
-eng.addCollider({ minX: -1e3, maxX: -W + 0.3, minZ: -1e3, maxZ: 1e3 });
+eng.addCollider({ minX: -W - 0.3, maxX: -W + 0.3, minZ: -D - 0.6, maxZ: LZ0 }); eng.addCollider({ minX: -W - 0.3, maxX: -W + 0.3, minZ: LZ1, maxZ: D + 0.6 });
 eng.addCollider({ minX: W - 0.3, maxX: 1e3, minZ: -1e3, maxZ: 1e3 });
 
 /* ---------- exposed ceiling structure + fluorescent panels (clear light) ---------- */
@@ -164,8 +178,7 @@ const folderTex = (): THREE.CanvasTexture => { const c = document.createElement(
 const folder = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.44), new THREE.MeshStandardMaterial({ map: folderTex(), roughness: 0.95 })); folder.position.set(7.3, 0.92, 8.5); folder.rotation.y = 0.2; scene.add(folder);
 
 /* ---------- elevator door + OPERATIONS WING sign (left wall) ---------- */
-const elevator = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.7, 0.2), darkMetal); elevator.position.set(-10.85, 1.35, 4); elevator.rotation.y = Math.PI / 2; scene.add(elevator);
-const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.6, 0.04), steel); seam.position.set(-10.72, 1.35, 4); seam.rotation.y = Math.PI / 2; scene.add(seam);
+// (the painted-on lift door is now a working lift — see CONNECTING ROUTES)
 const signTex = (): THREE.CanvasTexture => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!; x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#e8edf2'; x.font = 'bold 38px sans-serif'; x.textAlign = 'center'; x.fillText('OPERATIONS WING', 256, 54); x.fillStyle = '#e0392b'; x.font = 'bold 22px sans-serif'; x.fillText('AUTHORIZED PERSONNEL ONLY', 256, 94); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: signTex(), emissive: 0x222428, emissiveIntensity: 0.4 })); sign.position.set(-10.83, 3.0, 4); sign.rotation.y = Math.PI / 2; scene.add(sign);
 
@@ -221,8 +234,17 @@ $('matchsubmit').addEventListener('click', () => {
   ($('revealimg') as HTMLImageElement).src = fatherPhoto();
   $('win').style.display = 'flex';
   $('seq').style.display = 'none';
+  wingDoor.unlock();
+  Journal.add('evidence', 'rec3', 3, 'RECORD 3 · The photograph — dated the 2nd', 'Berth 9 again: the judge, the senator, the magnate, the port director — and at the edge of the frame, Captain Daniel Hayes. The date stamp is the 2nd of THIS month. He is alive.');
+  Journal.secure(3);
+  Journal.answer('message', 'Dad. The radio intercept — "Keeper to Lantern. Still here." — came from the lighthouse 19 days ago. "Lantern" is what he called you. (Record 3)');
+  Journal.objective('Take the Operations Wing lift (west wall) down to B5, beneath the lighthouse. Find him.');
 });
-$('next').addEventListener('click', () => { window.location.href = 'final.html?t0=' + timerStart(); });
+$('next').textContent = 'Take the Operations Wing lift \u2192';
+$('next').addEventListener('click', () => {
+  $('win').style.display = 'none'; eng.setPaused(false);
+  say('The OPERATIONS WING lift chimes on the west wall — its lamp turns green.\nWherever they took him, it is further down.', 5200);
+});
 
 /* the shocking surveillance still — father, alive (kept from the original) */
 function fatherPhoto(): string {
@@ -248,12 +270,14 @@ type Frag = { digit: number; clr: string; caption: string };
 // so no two playthroughs share an access code and the clearance order still
 // yields exactly one answer.
 const DIGITS = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4);
+// the four dossiers: PHOTOGRAPHS · two DOCUMENTS · a RADIO LOG
 const FRAG_META: [string, string][] = [
-  ['RED', 'MONITOR STILL — a judge leaving a freight office past midnight.'],
-  ['AMBER', 'WIRE RECEIPTS — fourteen shell firms, a single signature.'],
-  ['GREEN', 'PORT LOG — night manifests signed without being read.'],
-  ['BLUE', 'COMMITTEE MEMO — the pen that moves the money.'],
+  ['RED', 'PHOTOGRAPHS — surveillance stills, Berth 9: a judge, a senator, a magnate and the port director on one gangway. The MARIS NOVA behind them.'],
+  ['AMBER', 'DOCUMENT — Capt. D. Hayes, death certificate: "lost at sea, no body recovered." Countersigned: Cmdr. L. REYES. Clipped to it, a wire receipt from one of Vöros\'s shell firms.'],
+  ['GREEN', 'DOCUMENT — cargo manifest, MARIS NOVA: "perishables, 40 units." Signed A. Okonkwo, never inspected. Across it in red pencil: 40 PEOPLE.'],
+  ['BLUE', 'RADIO LOG — the night of the storm. Reyes orders every unit to stand down while the MARIS NOVA turns on the HALCYON. Appended: a transmission from THIS lighthouse, 19 days ago.'],
 ];
+const FRAG_TITLE = ['Surveillance photographs — Berth 9', 'Death certificate — countersigned REYES', 'MARIS NOVA cargo manifest', 'Radio log — the night of the storm'];
 const FRAGS: Frag[] = FRAG_META.map(([clr, caption], i) => ({ digit: DIGITS[i]!, clr, caption }));
 const ACCESS = DIGITS.join('');                 // RED ▸ AMBER ▸ GREEN ▸ BLUE
 console.debug('[lighthouse] nightfall access code (dev):', ACCESS);
@@ -271,11 +295,20 @@ function recover(i: number): void {
   $('dossfrag').innerHTML = `ACCESS FRAGMENT · clearance <b style="color:${clrHex(f.clr)}">${f.clr}</b> · digit <b>${f.digit}</b>`;
   $('dossier').style.display = 'flex';
   updateSeq();
+  if (i === 3) {      // the radio log is heard, not read — it files itself as an audio log
+    playTape(TAPES.radio.id, 3, TAPES.radio.title, TAPES.radio.lines);
+    Journal.add('audio', TAPES.radio.id, 3, TAPES.radio.title, TAPES.radio.lines.join('\n') + `\n(access fragment: ${f.clr} · ${f.digit})`);
+  } else Journal.add('evidence', 'doss:' + i, 3, FRAG_TITLE[i]!, f.caption + `\n(access fragment: ${f.clr} · ${f.digit})`);
+  if (got.size === 4) {
+    Journal.answer('inside', 'Because Reyes WAS the Coast Guard. He called the patrols off the night of the storm and signed Dad\'s death certificate. (Record 3 — radio log, certificate)');
+    Journal.ask('alive', Q.alive);
+    Journal.objective('All four dossiers recovered. Enter the NIGHTFALL code (RED ▸ AMBER ▸ GREEN ▸ BLUE) and name every face on the board.');
+  }
 }
 $('dossclose').addEventListener('click', () => { $('dossier').style.display = 'none'; eng.setPaused(false); });
 eng.addInteract({ x: 7.4, z: 7.4, r: 2.3, label: () => (got.has(2) ? null : '[E]  Search the CLASSIFIED folder'), onE: () => recover(2) });
 eng.addInteract({ x: 9.0, z: -4.5, r: 2.4, label: () => (got.has(0) ? null : '[E]  Scrub the surveillance footage'), onE: () => recover(0) });
-eng.addInteract({ x: 8.6, z: 9.0, r: 2.2, label: () => (got.has(3) ? null : '[E]  Pull the server data-reel'), onE: () => recover(3) });
+eng.addInteract({ x: 8.6, z: 9.0, r: 2.2, label: () => (got.has(3) ? null : '[E]  Play the radio data-reel'), onE: () => recover(3) });
 eng.addInteract({ x: -8.6, z: -11.2, r: 2.2, label: () => (got.has(1) ? null : '[E]  Force the wall safe'), onE: () => recover(1) });
 
 $('codeclose').addEventListener('click', () => { $('code').style.display = 'none'; eng.setPaused(false); });
@@ -302,8 +335,89 @@ eng.addInteract({
 });
 updateSeq();
 
+/* ===========================================================================
+ * CONNECTING ROUTES
+ *  IN : freight lift (up from Pump Station 3) ─▶ sublevel security corridor
+ *       (dead checkpoint, L-turn) ─▶ south doorway into the ops hall
+ *  OUT: the OPERATIONS WING lift (sealed until NIGHTFALL is solved) ─▶ down
+ * ==========================================================================*/
+const kit = new Passage({ scene, COL: eng.COL, player: eng.camera, eye: eng.eye, addInteract: (i) => eng.addInteract(i), lightScale: 1.0, record: 3 });
+Journal.mount();
+Journal.ask('inside', Q.inside);
+Journal.objective('Recover four dossiers — photographs, documents, the radio log — to unlock Dad\'s NIGHTFALL board.', true);
+eng.groundAt = (x, z) => kit.ground.at(x, z);
+const corrWall = new THREE.MeshStandardMaterial({ map: concreteWall('#3a3f46'), roughness: 0.85, metalness: 0.1 });
+const corrFloor = new THREE.MeshStandardMaterial({ map: concreteFloor('#2e3238'), roughness: 0.45, metalness: 0.2 });
+let freight: ReturnType<typeof kit.lift>;
+{
+  const zA = D, zB = 19.3, zC = 21.9, xa = SX0 - 0.2, xb = SX1 + 0.2, LX = 8.0, CH = 3.0;
+  kit.floor(xa, zA, xb, zC, 0, corrFloor); kit.floor(xb, zB, LX, zC, 0, corrFloor);
+  kit.ceiling(xa - 0.3, zA, xb + 0.3, zC + 0.3, CH, darkMetal); kit.ceiling(xb, zB - 0.3, LX, zC + 0.3, CH, darkMetal);
+  kit.wall(xa - 0.3, zA, xa, zC + 0.3, 0, CH, corrWall);
+  kit.wall(xb, zA, xb + 0.3, zB, 0, CH, corrWall);
+  kit.wall(xb, zB - 0.3, LX, zB, 0, CH, corrWall);
+  kit.wall(xa - 0.3, zC, LX, zC + 0.3, 0, CH, corrWall);
+  // door jambs give the thin hall wall some depth
+  kit.box(SX0 - 0.2, D, SX0, D + 0.3, 0, DOOR_H, darkMetal); kit.box(SX1, D, SX1 + 0.2, D + 0.3, 0, DOOR_H, darkMetal);
+  kit.box(SX0 - 0.2, D, SX1 + 0.2, D + 0.3, DOOR_H, CH, darkMetal);
+  // dead security checkpoint: badge reader, dark monitor, a knocked-over chair
+  const reader = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.06), darkMetal); reader.position.set(xa + 0.05, 1.3, D + 1.0); reader.rotation.y = Math.PI / 2; kit.add(reader);
+  const ledM = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2a1a, emissiveIntensity: 1.5 });
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), ledM); led.position.set(xa + 0.09, 1.38, D + 1.0); kit.add(led);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.08), darkMetal); mon.position.set(LX - 2.2, CH - 0.55, zB + 0.1); kit.add(mon);
+  const monS = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.37), new THREE.MeshStandardMaterial({ color: 0x030608, emissive: 0x0f3a4a, emissiveIntensity: 0.35 }));
+  monS.position.set(LX - 2.2, CH - 0.55, zB + 0.15); kit.add(monS); screens.push(monS.material as THREE.MeshStandardMaterial);
+  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5), darkMetal); chair.position.set(xb - 0.5, 0.12, zB + 1.2); chair.rotation.set(1.3, 0.4, 0); kit.add(chair);
+  kit.sign(xb + 0.32 - 0.31, 1.8, zB - 0.02 + 1.3, -Math.PI / 2, 1.3, 0.6, ['OPERATIONS WING', 'SUBLEVEL 2'], 'info');
+  kit.sign((xa + xb) / 2, 1.75, zC - 0.02, Math.PI, 1.2, 0.6, ['ALL STAFF MUST', 'DISPLAY ID'], 'danger');
+  kit.sign(xa + 0.02, 2.2, D + 2.6, Math.PI / 2, 0.9, 0.45, ['NO ENTRY ▸ WITHOUT CLEARANCE'], 'warn');
+  kit.lamp(LX - 1.4, CH - 0.05, (zB + zC) / 2, { flicker: 0.05, intensity: 1.3, dist: 8 });
+  kit.lamp((xa + xb) / 2, CH - 0.05, zB - 2.2, { flicker: 0.55, intensity: 1.3, dist: 8, ry: Math.PI / 2 });
+  kit.lamp((xa + xb) / 2, CH - 0.05, D + 1.6, { flicker: 0.0, intensity: 1.0, dist: 7, ry: Math.PI / 2, light: false });
+  kit.pipe(new THREE.Vector3(xa + 0.15, CH - 0.2, D), new THREE.Vector3(xa + 0.15, CH - 0.2, zC - 0.15), 0.07, kit.mats.pipe2);
+  kit.pipe(new THREE.Vector3(xa + 0.15, CH - 0.2, zC - 0.15), new THREE.Vector3(LX, CH - 0.2, zC - 0.15), 0.07, kit.mats.pipe2);
+  kit.drip(LX - 3.5, CH - 0.05, zC - 0.6, 0);
+  kit.debris(xb - 0.4, D + 3.2, 0, 7, 0.4);
+  kit.note((xa + xb) / 2 + 0.3, 0, zB - 0.8, 'Dropped visitor badge',
+    'CMDR. L. REYES  ·  USCG LIAISON — OPERATIONS WING\nClearance stripe: RED — the highest tier.\nOn the back, in biro: "RED over AMBER over GREEN over BLUE. Never the other way."\n\nThe fifth name from the Black Ledger had the run of this place.', 'clue');
+  freight = kit.lift({ x: LX + 1.1, z: (zB + zC) / 2, y: 0, open: '-x', below: 8, above: 1, style: 'freight', name: 'freight lift' });
+}
+
+let wingDoor: ReturnType<typeof kit.door>;
+{
+  wingDoor = kit.door({ x: -W - 0.02, z: (LZ0 + LZ1) / 2, along: 'z', width: 1.8, height: 2.6, y: 0, style: 'lift', locked: true, name: 'Operations Wing lift',
+    lockedText: 'OPERATIONS WING — LIFT LOCKED\nThe panel wants the NIGHTFALL file closed first.' });
+  const car = kit.lift({ x: -W - 1.35, z: (LZ0 + LZ1) / 2, y: 0, open: '+x', below: 10, above: 1, style: 'steel', name: 'Operations Wing lift' });
+  let going = false;
+  kit.interact({
+    x: car.o.x, z: car.o.z, r: 0.65,
+    label: () => (going ? null : '[E]  Press the lowest button — B5 · THE UNDERCROFT'),
+    onE: () => {
+      if (going) return;
+      going = true; wingDoor.close(); car.setGate(false);
+      window.setTimeout(() => {
+        car.ride(-9, 7.5);
+        chapter('OPERATIONS WING LIFT · B5', 'Record 4 — The Final Message', 3800);
+        window.setTimeout(() => handoff('final', new THREE.Euler().setFromQuaternion(eng.camera.quaternion, 'YXZ').y - car.yaw), 3000);
+      }, 1100);
+    },
+  });
+}
+{
+  const arr = takeArrival('evidence');
+  eng.camera.position.set(freight.o.x, eng.eye, freight.o.z);
+  eng.camera.rotation.set(0, arr ? freight.yaw + arr.yaw : freight.lookOut, 0, 'YXZ');
+  if (arr) {
+    freight.setGateInstant(false); freight.offset(-6);
+    const cr = continueRide();
+    freight.ride(6, 3.6, () => { freight.setGate(true); cr.settle(); });
+  }
+}
+if (isDebug()) (window as unknown as { __lp: unknown }).__lp = { camera: eng.camera, COL: eng.COL, kit, hit: (x: number, z: number) => eng.hit(x, z), wingDoor, eng, ACCESS, KIND_NAME };
+
 /* ---------- animation loop ---------- */
-eng.run((_dt, t) => {
+eng.run((dt, t) => {
+  kit.update(dt, t);
   screens.forEach((m, i) => (m.emissiveIntensity = 0.5 + Math.abs(Math.sin(t * 3 + i)) * 0.4 + (Math.sin(t * 41 + i) > 0.93 ? 0.5 : 0)));
   leds.forEach((m, i) => (m.emissiveIntensity = Math.sin(t * 6 + i * 2) > 0 ? 1.4 : 0.3));
   reds.forEach((l, i) => (l.intensity = 0.3 + Math.abs(Math.sin(t * 2 + i)) * 0.5));

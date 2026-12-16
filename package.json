@@ -1,28 +1,22 @@
 {
   "private": true,
-  "name": "lighthouse-p",
-  "version": "0.0.0",
+  "name": "the-lighthouse-protocol",
+  "version": "1.0.0",
+  "description": "The Lighthouse Protocol — a 3D browser mystery in four records (Three.js + Phaser).",
   "license": "BSD-3-Clause",
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "deploy": "npm run type-check && npm run lint && devvit upload",
-    "dev": "devvit playtest",
-    "launch": "npm run deploy && devvit publish",
-    "lint": "eslint 'src/**/*.{ts,tsx}'",
-    "login": "devvit login",
-    "prettier": "prettier --write .",
-    "type-check": "tsc --build"
+    "dev": "vite",
+    "build": "tsc --build && vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --build",
+    "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "prettier": "prettier --write ."
   },
   "engines": {
     "node": ">=22.2.0"
   },
   "dependencies": {
-    "@devvit/start": "0.13.8",
-    "@devvit/web": "0.13.8",
-    "@hono/node-server": "2.0.8",
-    "devvit": "0.13.8",
-    "hono": "4.12.28",
     "phaser": "^3.90.0",
     "three": "0.185.1"
   },

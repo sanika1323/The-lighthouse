@@ -9,6 +9,7 @@ import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { mountTimer } from './timer';
 import { mountQuit } from './quit';
 import { armFallback, type FallbackCtl } from './fallback';
+import { Perspective } from './perspective';
 
 /* ===========================================================================
  * Shared first-person engine for Rooms 2–4 of The Lighthouse Protocol.
@@ -45,12 +46,17 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly composer: EffectComposer;
   readonly controls: PointerLockControls;
+  /** first-/third-person view switch (render-only; gameplay always uses `camera`) */
+  readonly view: Perspective;
+  private readonly renderPass: RenderPass;
   private fb!: FallbackCtl;
   readonly clock = new THREE.Clock();
   readonly COL: Box[] = [];
   readonly PR = 0.4;
   readonly eye: number;
   paused = false;
+  /** floor height under the player (stairs, ramps, lift cars) — default flat */
+  groundAt: (x: number, z: number) => number = () => 0;
 
   private keys: Record<string, boolean> = {};
   private interacts: Interactable[] = [];
@@ -80,7 +86,8 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 400);
     this.camera.position.set(o.spawn[0], this.eye, o.spawn[1]);
     this.controls = new PointerLockControls(this.camera, renderer.domElement);
-    // drag-look fallback for hosts that deny pointer lock (e.g. Reddit webview)
+    this.view = new Perspective({ scene: this.scene, player: this.camera, eye: this.eye });
+    // drag-look fallback for hosts that deny pointer lock (e.g. sandboxed iframes)
     this.fb = armFallback({
       camera: this.camera,
       dom: renderer.domElement,
@@ -95,7 +102,8 @@ export class Engine {
     const composer = new EffectComposer(renderer);
     composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     composer.setSize(innerWidth, innerHeight);
-    composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    composer.addPass(this.renderPass);
     const b = o.bloom ?? [0.3, 0.4, 0.85];
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), b[0], b[1], b[2]));
     const vig = new ShaderPass(VignetteShader);
@@ -222,10 +230,11 @@ export class Engine {
           if (!this.hit(nx, this.camera.position.z)) this.camera.position.x = nx;
           if (!this.hit(this.camera.position.x, nz)) this.camera.position.z = nz;
         }
-        this.camera.position.y = this.eye;
+        this.camera.position.y = this.eye + this.groundAt(this.camera.position.x, this.camera.position.z);
       }
       this.proximity();
       this.update(dt, t);
+      this.renderPass.camera = this.view.update(dt);
       this.composer.render(dt);
       requestAnimationFrame(step);
     };

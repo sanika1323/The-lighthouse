@@ -333,6 +333,22 @@ class SoundEngine {
     const f = [523.25, 587.33, 659.25, 783.99][((i % 4) + 4) % 4]!;
     this.blip(f, 0.24, 0.11, 'triangle'); this.blip(f * 2, 0.18, 0.028, 'sine', 0.01);
   }
+  /* ---- connecting-route foley ---- */
+  drip(near = 1): void { const g = 0.035 * Math.max(0.15, Math.min(1, near)); this.blip(rf(1300, 1900), 0.09, g, 'sine', 0, rf(480, 700)); this.blip(rf(2400, 3000), 0.04, g * 0.4, 'sine', 0.012); }
+  doorSlide(): void { this.burst('lowpass', 520, 1.1, 0.07, 0, 170); this.blip(74, 0.9, 0.06, 'sawtooth', 0, 56); this.thunk(); }
+  doorCreak(): void { this.blip(140, 1.1, 0.05, 'sawtooth', 0, 92); this.blip(210, 0.7, 0.03, 'triangle', 0.25, 160); }
+  gate(): void { this.blip(210, 0.18, 0.07, 'square', 0, 120); this.burst('highpass', 2600, 0.25, 0.06); this.blip(160, 0.2, 0.05, 'square', 0.16, 90); }
+  locked(): void { this.blip(120, 0.12, 0.08, 'square'); this.blip(95, 0.14, 0.07, 'square', 0.14); }
+  hiss(): void { this.burst('highpass', 3200, 1.6, 0.05, 0, 1400); }
+  private motor: Stop | null = null;
+  motorStart(): void {
+    if (!this.ctx || this.motor) return;
+    const rumble = this.noiseLayer('lowpass', 170, 0.8, 0.06, 6.5, 0.02);
+    const whine = this.padLayer([55, 82.6], 'sawtooth', 0.007, 2.6, 0.5);
+    this.blip(90, 0.35, 0.09, 'square', 0, 60);
+    this.motor = () => { rumble(); whine(); };
+  }
+  motorStop(): void { this.motor?.(); this.motor = null; this.thunk(); }
   creak(): void { this.blip(96, 0.55, 0.07, 'sawtooth', 0, 64); this.burst('bandpass', 420, 0.4, 0.035, 0.05); }
   splash(): void { this.burst('lowpass', 900, 0.5, 0.13, 0, 240); }
   surge(): void { this.burst('lowpass', 1200, 1.6, 0.17, 0, 180); this.blip(46, 0.9, 0.13, 'sine', 0, 30); }

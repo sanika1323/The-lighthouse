@@ -43,7 +43,7 @@ export function mountQuit(): void {
   btn.addEventListener('click', open);
   wrap.querySelector('#quitstay')!.addEventListener('click', close);
   wrap.querySelector('#quitgo')!.addEventListener('click', () => {
-    try { sessionStorage.removeItem('lp_progress'); } catch { /* ignore */ }
+    try { sessionStorage.removeItem('lp_progress'); sessionStorage.removeItem('lp_journal'); } catch { /* ignore */ }
     clearTimer();
     window.location.href = 'index.html';
   });

@@ -3,6 +3,9 @@ import { Engine } from './engine';
 import { concreteWall, caveRock } from './textures';
 import { Snd } from './audio';
 import { elapsedMs, fmt, freezeTimer, clearTimer } from './timer';
+import { Passage, takeArrival, continueRide, isDebug } from './passage';
+import { Journal } from './journal';
+import { Q } from './story';
 
 /* ===========================================================================
  * THE LIGHTHOUSE PROTOCOL — Record 4: The Final Message  ·  "Beneath the Lighthouse"
@@ -73,11 +76,15 @@ function checkerTex(): THREE.CanvasTexture {
     const wall = new THREE.Mesh(new THREE.BoxGeometry(1.2, H, D), stoneMat);
     wall.position.set(side * (WW / 2), H / 2, 0); scene.add(wall);
   }
-  for (const sgn of [-1, 1] as const) {
-    const end = new THREE.Mesh(new THREE.BoxGeometry(WW, H, 1.2), stoneMat);
-    end.position.set(0, H / 2, sgn * (D / 2)); scene.add(end);
+  const north = new THREE.Mesh(new THREE.BoxGeometry(WW, H, 1.2), stoneMat);
+  north.position.set(0, H / 2, -D / 2); scene.add(north);
+  // south end wall: an arched opening (x ±1.2) where the undercroft passage comes in
+  for (const [x0, x1, y0, y1] of [[-WW / 2, -1.2, 0, H], [1.2, WW / 2, 0, H], [-1.2, 1.2, 3.2, H]] as const) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 1.2), stoneMat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, D / 2); scene.add(m);
   }
-  eng.addCollider({ minX: -1e3, maxX: 1e3, minZ: D / 2 - 0.8, maxZ: 1e3 });
+  eng.addCollider({ minX: -WW / 2 - 0.6, maxX: -1.2, minZ: D / 2 - 0.8, maxZ: D / 2 + 0.6 });
+  eng.addCollider({ minX: 1.2, maxX: WW / 2 + 0.6, minZ: D / 2 - 0.8, maxZ: D / 2 + 0.6 });
   eng.addCollider({ minX: -1e3, maxX: 1e3, minZ: -1e3, maxZ: -D / 2 + 0.8 });
   eng.addCollider({ minX: -1e3, maxX: -WW / 2 + 0.8, minZ: -1e3, maxZ: 1e3 });
   eng.addCollider({ minX: WW / 2 - 0.8, maxX: 1e3, minZ: -1e3, maxZ: 1e3 });
@@ -194,6 +201,73 @@ let dustPts: THREE.Points;
   for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 0.55), darkIron); s.position.set(0, 0.1 + i * 0.22, 0.5 + i * 0.45); g.add(s); }
   scene.add(g);
 }
+
+/* ===========================================================================
+ * CONNECTING ROUTE — IN: the Operations Wing lift sets down at B5, the oldest
+ * level: a lantern-lit stone passage, a stair down three metres, and an arch
+ * into the undercroft. The turn at the landing keeps the hall out of sight
+ * until the last flight.
+ * ==========================================================================*/
+const kit = new Passage({ scene, COL: eng.COL, player: eng.camera, eye: eng.eye, addInteract: (i) => eng.addInteract(i), lightScale: 1.0, record: 4 });
+Journal.mount();
+Journal.ask('storm', Q.storm); Journal.ask('alive', Q.alive);
+Journal.objective('Beneath the lighthouse: find the keeper\'s three torn log pages, power the lamp, and open what he hid.', true);
+eng.groundAt = (x, z) => kit.ground.at(x, z);
+let b5Lift: ReturnType<typeof kit.lift>;
+{
+  const zA = D / 2 - 0.6, zB = 27, zC = 33, zD = 35.6, TOP = 3.0, LX = 7.0;
+  kit.floor(-1.3, zA, 1.3, zB, 0, stoneDark);
+  kit.stairs(-1.3, zB, 1.3, zC, 'z', zB, zC, 0, TOP, stoneMat, darkIron);
+  kit.floor(-1.3, zC, 1.3, zD, TOP, stoneDark);
+  kit.floor(1.3, zC, LX, zD, TOP, stoneDark);
+  kit.ceiling(-1.6, zA, 1.6, zB, 3.4, stoneDark);
+  for (let z = zB; z < zC; z += 1.5) kit.ceiling(-1.6, z, 1.6, z + 1.55, 3.4 + TOP * ((z - zB) / (zC - zB)), stoneDark);
+  kit.ceiling(-1.6, zC, LX, zD + 0.3, TOP + 3.2, stoneDark);
+  kit.wall(-1.6, zA, -1.3, zD + 0.3, -0.3, TOP + 3.6, stoneMat);
+  kit.wall(1.3, zA, 1.6, zC, -0.3, TOP + 3.6, stoneMat);
+  kit.wall(1.3, zC - 0.3, LX, zC, TOP - 0.3, TOP + 3.6, stoneMat);
+  kit.wall(-1.3, zD, LX, zD + 0.3, TOP - 0.3, TOP + 3.6, stoneMat);
+  // the arch on the hall side
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.22, 8, 18, Math.PI), stoneDark);
+  arch.position.set(0, 3.2, D / 2 - 0.62); kit.add(arch);
+  // bracket lanterns + a guttering candle shelf, chains, rubble, the leak
+  kit.lamp(-1.15, 2.4, zA + 2.2, { kind: 'lantern', color: 0xffb460, intensity: 1.2, dist: 8, flicker: 0.12 });
+  kit.lamp(1.15, TOP + 2.2, zC + 1.3, { kind: 'lantern', color: 0xffb460, intensity: 1.3, dist: 8, flicker: 0.2 });
+  kit.lamp(LX - 2.5, TOP + 2.4, zC + 0.2, { kind: 'lantern', color: 0xffa850, intensity: 1.0, dist: 7, flicker: 0.35, light: false });
+  for (let i = 0; i < 4; i++) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.1 + i * 0.04, 8), cloth); c.position.set(-1.2, TOP + 1.1 + (0.05 + i * 0.02), zC + 0.6 + i * 0.12); kit.add(c);
+  }
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.8), wood); shelf.position.set(-1.2, TOP + 1.08, zC + 0.8); kit.add(shelf);
+  for (const z of [zB + 1, zC + 1.8]) {
+    const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), darkIron);
+    ch.position.set(0.9, (z < zC ? 2.6 : TOP + 2.4), z); kit.add(ch);
+  }
+  kit.drip(-0.4, 3.3, zA + 3.4, 0);
+  kit.drip(LX - 1.6, TOP + 3.1, zC + 1.2, TOP);
+  kit.debris(0.8, zA + 1.6, 0, 10, 0.35, rubbleMat);
+  kit.debris(-0.7, zC + 2.0, TOP, 8, 0.3, rubbleMat);
+  kit.fog(0, 0.2, zA + 2, 2.6, 4, 0x8a7a60, 0.14);
+  kit.sign(0, 2.75, zB - 0.02 + 0.01, Math.PI, 1.6, 0.42, ['TRINITY LIGHT · BOARD OF KEEPERS'], 'info');
+  kit.sign(1.28, TOP + 1.7, zC + 1.6, -Math.PI / 2, 1.3, 0.6, ['I am still here', '— keep the light'], 'chalk');
+  kit.sign(-1.28, 1.8, zA + 3.5, Math.PI / 2, 1.1, 0.5, ['NO ADMITTANCE', 'LAMP MACHINERY'], 'danger');
+  const lect = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, 0.4), wood); lect.position.set(LX - 1.0, TOP + 0.5, zC + 0.4); kit.add(lect);
+  eng.addCollider({ minX: LX - 1.3, maxX: LX - 0.7, minZ: zC, maxZ: zC + 0.65 });
+  kit.note(LX - 1.0, TOP + 1.0, zC + 0.4, "Keepers' visitors' ledger",
+    'Four signatures, the same night, in four different inks:\nDELACROIX · HALE · VOROS · OKONKWO\n\nUnder them, one more line — scored out so hard the nib tore the page. Five letters survive the tear, the first an R.', 'clue');
+  kit.atmosphere({ minX: -1.3, maxX: LX + 2.4, minZ: zA + 1.0, maxZ: zD + 0.3 }, 0x0c0907, 0.035);
+  b5Lift = kit.lift({ x: LX + 1.1, z: (zC + zD) / 2, y: TOP, open: '-x', below: 1, above: 10, style: 'steel', name: 'Operations Wing lift' });
+}
+{
+  const arr = takeArrival('final');
+  eng.camera.position.set(b5Lift.o.x, b5Lift.o.y + eng.eye, b5Lift.o.z);
+  eng.camera.rotation.set(0, arr ? b5Lift.yaw + arr.yaw : b5Lift.lookOut, 0, 'YXZ');
+  if (arr) {
+    b5Lift.setGateInstant(false); b5Lift.offset(7);
+    const cr = continueRide();
+    b5Lift.ride(-7, 3.6, () => { b5Lift.setGate(true); cr.settle(); });
+  }
+}
+if (isDebug()) (window as unknown as { __lp: unknown }).__lp = { camera: eng.camera, COL: eng.COL, kit, hit: (x: number, z: number) => eng.hit(x, z), eng, pagesFound: () => pagesFound, powerUp: () => powerUp(), openConsole: () => openConsole(), TARGET: () => TARGET };
 
 /* ---------- THE HERO: the Fresnel lamp on a stone pedestal, in the god-ray ---------- */
 const PED_TOP = 1.45;
@@ -658,6 +732,11 @@ function openLog(justRead: number | null) {
   $('logstatus').textContent = `PAGES RECOVERED: ${foundCount()} / 3` + (foundCount() < 3 ? ' — the rest are still hidden about the hall.' : ' — the whole night-watch doctrine. The console awaits the hand.');
   renderPageCards('logpages', justRead);
   $('log').style.display = 'flex';
+  if (justRead !== null) {
+    Journal.add('document', 'logpage:' + justRead, 4, `Keeper's log — page ${justRead + 1} (D. Hayes)`,
+      pageClues[justRead]!.map((c) => '• ' + c.text).join('\n') + (PAGE_HINTS[justRead] ? '\n' + PAGE_HINTS[justRead] : ''));
+    if (foundCount() === 3) Journal.objective('All three log pages recovered. Reason out the night-watch hand at the signal console to power the lamp.');
+  }
 }
 $('logclose').addEventListener('click', () => { $('log').style.display = 'none'; eng.setPaused(false); });
 
@@ -831,6 +910,7 @@ $('handplay').addEventListener('click', () => {
 });
 function powerUp() {
   powered = true;
+  Journal.objective('The lamp has power. Find his recorder in the dark — the cipher-word is a NAME you have read twice (Records 1 and 3).');
   setGauge(1);
   // the five windows light up in the colours of the true hand
   slotFaces.forEach((m, i) => {
@@ -892,14 +972,13 @@ const chamberInner = (chamber.userData as { inner: THREE.PointLight }).inner;
 
 /* ---------- the Wordle-style cipher puzzle ---------- */
 interface WordEntry { w: string; c: string }
-const WORDS: WordEntry[] = [
-  { w: 'LIGHT', c: '"The lock is the light itself - our old characteristic."' },
-  { w: 'TIDES', c: '"What hid the routes: rising, falling, giving up its secrets."' },
-  { w: 'COAST', c: '"Where I served. Where they say I was lost."' },
-  { w: 'STORM', c: '"The night they blamed for taking me."' },
-  { w: 'HAYES', c: '"The name they tried to bury. Ours."' },
-];
-const pick = WORDS[ri(WORDS.length)]!;
+// The final lock draws on the whole case: the ledger's one unmarked name
+// (Record 1) is the voice on the radio log and the signature on the death
+// certificate (Record 3). The player has read it twice — and it's in the journal.
+const pick: WordEntry = {
+  w: 'REYES',
+  c: '"The lamp opens for one word: the name of the man who wore my uniform, called the patrols off the night of the storm, and signed my death certificate. You\'ve read it twice already, Lantern."',
+};
 const TARGET = pick.w;
 const MAXROW = 6;
 let wrow = 0;
@@ -957,6 +1036,8 @@ function submitGuess() {
     eng.setPaused(false);
     flashing = true; flashT = 0;
     eng.banner('THE LAMP ANSWERS\nThe cipher breaks. The beam swings to the chamber.', 3000);
+    Journal.add('clue', 'cipher', 4, 'The lamp\'s word: REYES', 'The name that opened the chamber — the man who called the patrols off and signed the certificate. Dad built his last lock out of the one name he could never forget.');
+    Journal.objective('The chamber door is opening at the far end of the hall. Go to it.');
     return;
   }
   if (wrow >= MAXROW) {
@@ -981,8 +1062,11 @@ $('charcancel').addEventListener('click', () => { Snd.tapeStop(); $('console').s
  * ==========================================================================*/
 const MEETING_LINES = [
   '"You came. Twenty years of signals down a dead channel — and you came."',
+  '"02:51. Reyes called the patrols off, and the MARIS NOVA put her bow through the HALCYON. I went into the water with the ledger in an oilskin."',
+  '"The old keeper pulled me out. When he died I took his post. A dead man makes a good watchman — nobody looks for him."',
   '"I watched you grow up through a spyglass, kid. Every birthday, from the water."',
   '"I couldn\'t surface. The moment they knew I was alive, you were leverage."',
+  '"Reyes found the Lantern frequency last month. They know I\'m alive. So I sent the only message I had left."',
   '"Four records. Every name, every route, every photograph. It\'s your case now."',
   '"Whatever you choose — I\'m done running."',
 ];
@@ -1030,6 +1114,11 @@ function openChoice() {
   showChoices();
 }
 function runMeeting() {
+  Journal.answer('storm', 'Reyes called the patrols off; the MARIS NOVA rammed the HALCYON at 02:51. Dad survived, took the dead keeper\'s post, and kept the proof for twenty years. (Record 4)');
+  Journal.answer('alive', 'Alive — he has been the lighthouse keeper all along. "Lantern" is you. (Record 4)');
+  Journal.add('evidence', 'rec4', 4, 'RECORD 4 · The Final Message', 'Daniel Hayes, in person: the storm was murder by order; the ledger survived with him; Reyes knows he is alive. "Four records. It\'s your case now. Whatever you choose — I\'m done running."');
+  Journal.secure(4);
+  Journal.objective('Decide what the truth is worth.');
   Snd.heartbeat();
   Snd.reunion();                                 // the warm cue takes over the score
   const wrap = $('mlines'); wrap.innerHTML = '';
@@ -1163,6 +1252,7 @@ function choose(key: 'expose' | 'destroy' | 'bury') {
   cineR0 = Math.max(5, Math.hypot(cx, cz));
   cineY0 = eng.camera.position.y;
   cineT = 0;
+  eng.view.cinematic = true;   // the ending orbit is a cutscene in either view
   beginWorldEnding(key);
   // narration cards over the world-ending
   const cine = $('cine');
@@ -1188,10 +1278,11 @@ function choose(key: 'expose' | 'destroy' | 'bury') {
   try { sessionStorage.removeItem('lp_progress'); } catch { /* ignore */ }
   clearTimer();
 }
-$('restart').addEventListener('click', () => { window.location.href = 'index.html'; });
+$('restart').addEventListener('click', () => { try { sessionStorage.removeItem('lp_journal'); } catch { /* ignore */ } window.location.href = 'index.html'; });
 
 /* ---------- animation ---------- */
 eng.run((dt, t) => {
+  kit.update(dt, t);
   if (recGlow) recGlow.intensity = powered && !opened ? 0.8 + Math.sin(t * 3) * 0.5 : 0;
   if (powered && !flashing && !chamberOpen) { lampMat.emissiveIntensity = 0.5 + Math.sin(t * 3) * 0.12; }
 
