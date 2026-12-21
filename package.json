@@ -17,7 +17,7 @@
     "node": ">=22.2.0"
   },
   "dependencies": {
-    "phaser": "^3.90.0",
+    "phaser": "^4.3.0",
     "three": "0.185.1"
   },
   "devDependencies": {
