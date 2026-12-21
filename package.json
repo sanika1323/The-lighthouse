@@ -18,12 +18,12 @@
   },
   "dependencies": {
     "phaser": "^3.90.0",
-    "three": "0.185.1"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "^22.19.19",
-    "@types/three": "^0.185.0",
+    "@types/three": "^0.187.0",
     "eslint": "10.6.0",
     "globals": "17.7.0",
     "prettier": "3.9.4",
